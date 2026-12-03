@@ -1,6 +1,6 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Annotated, Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import Depends
 from pydantic import BaseModel, ConfigDict, StringConstraints, field_validator
@@ -8,7 +8,8 @@ from sqlalchemy import select
 from sqlalchemy.dialects.mysql import insert
 
 from shared.auth import AuthError
-from shared.db.models import Conversation, Customer, Message, RealtimeOutbox
+from shared.config import settings
+from shared.db.models import AIJob, Conversation, Customer, Message, RealtimeOutbox
 from shared.inbox_http import DB, internal_token, success
 
 Identity = Annotated[str, StringConstraints(min_length=1, max_length=255)]
@@ -50,8 +51,12 @@ def register_incoming(app):
         if prior is not None:
             await db.commit()
             return success({"conversation_id": prior.conversation_id, "message_id": prior.id})
-        from datetime import timezone
+        received_at = datetime.now(timezone.utc).replace(tzinfo=None)
         occurred = body.occurred_at.astimezone(timezone.utc).replace(tzinfo=None)
+        if conv.ai_context_expires_at is not None and conv.ai_context_expires_at <= received_at:
+            conv.ai_context = None
+            conv.ai_context_expires_at = None
+            conv.status = "NEW"
         row = Message(conversation_id=conv.id, platform=body.platform, platform_account_id=body.account_id,
                       platform_msg_id=body.platform_msg_id, content=body.text, sender="CUSTOMER", status="SENT", created_at=occurred)
         db.add(row)
@@ -59,9 +64,13 @@ def register_incoming(app):
         conv.version += 1
         conv.ai_generation += 1
         conv.last_message_at = max(conv.last_message_at or occurred, occurred)
-        # AI-01 will schedule/fence model jobs. Until then the seller handles actual incoming messages.
         if conv.ai_status == "AI_HANDLING":
-            conv.ai_status = "NEEDS_SELLER"
+            if settings.ai_enabled and settings.gemini_api_key and settings.gemini_model:
+                await db.flush()
+                db.add(AIJob(id=str(uuid4()), conversation_id=conv.id, incoming_message_id=row.id,
+                             expected_generation=conv.ai_generation, received_at=received_at))
+            else:
+                conv.ai_status = "NEEDS_SELLER"
         await db.flush()
         db.add(RealtimeOutbox(event_type="message:new", data={"conversation_id": conv.id, "message_id": row.id}))
         db.add(RealtimeOutbox(event_type="conversation:updated", data={"conversation_id": conv.id, "version": conv.version}))

@@ -1,5 +1,24 @@
 # Trạng thái dự án SocialCart
 
+## AI-01/02 — implementation local 2026-12-03, live BLOCKED
+
+- Đã thêm Gemini structured-output adapter; FAQ lấy câu trả lời nguyên văn từ cấu hình DB;
+  durable ai-jobs/actions; flow thu thập thông tin, xác nhận khách, tạo/sửa đơn PENDING,
+  timeout context và handoff. Giá/kho được order-service kiểm lại dưới transaction.
+- Seller takeover làm tăng generation; conversation/order/delivery kiểm fence và deadline
+  trước ghi/gửi. Reply và order có action ID để retry không nhân side effect.
+- AI unit tests: **4 passed**; toàn bộ backend suite: **62 passed, 9 skipped**. Test pipeline
+  MySQL/Redis: **SKIPPED** do thiếu `SC_TEST_DATABASE_URL`/`SC_TEST_REDIS_URL`. Compile Python
+  và Alembic offline SQL đến `0008_ai_workflow` pass; đây chưa phải migration chạy trên MySQL.
+- Gemini metadata cho `gemini-3.8-flash` quảng bá `generateContent`; smoke JSON tổng hợp bị
+  **HTTP 403** vì Google báo project chưa đủ billing/tier. EXT-01 và trả lời Gemini live
+  vì vậy chưa pass. `.env` local có model candidate, `AI_ENABLED=false` vẫn giữ mặc định.
+- MySQL local phản hồi nhưng là 9.1.0, ngoài baseline 8.0; user cấu hình không tạo được
+  schema cô lập. Redis không nghe ở 6379/16379 và Docker Desktop engine không sẵn; vì vậy
+  không chạy integration trên DB ứng dụng. Chưa kiểm browser Inbox, FB/Zalo live hoặc AI live.
+
+Xem lệnh sau migration và cách bật AI có điều kiện trong [setup](setup.md#ai-0102-local).
+
 ## CFG-01 và nền tích hợp — local 2026-11-18
 
 - Cài đặt React có CRUD FAQ, ngân hàng và timeout thu thập đơn 1–72 giờ.
@@ -9,7 +28,7 @@
   lỗi chắc chắn chưa mở được kết nối thử tối đa ba lần, provider reject giữ FAILED và nội dung.
 - Webhook-service kiểm HMAC Meta và chữ ký Zalo trên raw bytes, ACK sau receipt/job commit.
   Worker qua customer-service và conversation-service để chống trùng và phát RT-01.
-  Tin đến chuyển NEEDS_SELLER đến khi AI-01 có worker thật. Attachment hiện là dòng mô tả.
+  Ở báo cáo ngày 2026-11-18, tin đến chuyển NEEDS_SELLER vì AI worker chưa có. Attachment hiện là dòng mô tả.
 - Platform-service có OAuth state dùng một lần gắn phiên seller, PKCE Zalo,
   chọn Page/OA đã cấu hình, mã hóa AES-256-GCM, disconnect và refresh token Zalo.
   Migration mới `0007_platform_delivery`. Cập nhật Gateway và script M3.
@@ -23,10 +42,11 @@
   Backend có 9 deprecation warnings Uvicorn/websockets như baseline.
   Validator OpenAPI/tài liệu và `git diff --check` pass.
 
-Người dùng xác nhận chưa có App/Page/OA test hoặc callback HTTPS. **INT-01, FB-01,
+Theo cập nhật ngày 2026-11-18, người dùng chưa có App/Page/OA test hoặc callback HTTPS. **INT-01, FB-01,
 ZALO-01 live còn chờ tài khoản/quyền**, gồm đối chiếu link cấp quyền và header Zalo
-thật, nhận/gửi tin thật, token refresh thật và thời gian end-to-end. Gemini chưa có
-key/model, AI-01/02 còn riêng. Xem [hướng dẫn chuẩn bị](platform-integration.md).
+thật, nhận/gửi tin thật, token refresh thật và thời gian end-to-end. Gemini/key chưa
+được kiểm vào thời điểm báo cáo đó; trạng thái hiện tại ở phần AI-01/02 đầu tài liệu.
+Xem [hướng dẫn chuẩn bị](platform-integration.md).
 
 ## ORDER-01 — local 2026-11-17
 
@@ -205,10 +225,11 @@ Chưa có `mobile/`, dependency, build, test native hoặc API native. M0 chưa 
 | AUTH-02 | CORE WEB BROWSER PASS (2026-11-10) | Chromium + MySQL/Redis thật; logout nhiều tab/refresh/revoke/recovery pass; socket disconnect chờ RT-01, Dashboard shell |
 | DATA-01 | LOCAL SCHEMA CHECKS PASS (2026-11-10) | Migration 0003, backfill/rollback/seed/constraints thật; transaction kho và workflow nghiệm thu trong task nghiệp vụ |
 | CUST-01 | LOCAL PASS | API, hồ sơ/ghi chú và upsert nội bộ đã kiểm với MySQL |
-| INBOX-01 | LOCAL READ/STATE PASS | Inbox, lịch sử, lọc/phân trang, đọc và tiếp quản. Gửi/nhận live, AI worker và realtime theo các task tích hợp |
+| INBOX-01 | LOCAL READ/STATE PASS | Inbox, lịch sử, lọc/phân trang, đọc và tiếp quản. Facebook/Zalo live và kiểm browser realtime còn chờ |
 | PROD-01 | LOCAL BROWSER PASS (2026-11-14) | CRUD catalog/ảnh/tồn kho qua Chromium và MySQL/Redis; xem báo cáo đầu trang |
 | RT-01 | LOCAL TRANSPORT/CLIENT PASS (2026-11-16) / BROWSER NOT RUN | Outbox, TCP Socket.IO, auth/revoke, Pub/Sub recovery và client mock; xem realtime-verification |
-| Đơn hàng, AI/provider | NOT IMPLEMENTED | Theo các task tương ứng |
+| ORDER-01 | LOCAL MYSQL PASS (2026-11-17) | Lifecycle và transaction kho người bán; AI-02 tạo/sửa PENDING mới có code, pipeline DB test chưa chạy |
+| AI-01/02 | CODE IMPLEMENTED / MYSQL TEST NOT RUN / GEMINI BLOCKED | Durable workflow và unit tests; project billing chặn generation, platform live còn thiếu credentials/callback |
 | UX-01 | NOT RUN | Chưa nghiệm thu P4.5; việc chọn Concept B không thay thế review runtime |
 
 **M0 chưa hoàn tất.** Chưa có bằng chứng auth với MySQL/Redis thật hoặc provider live; bằng chứng migration MySQL 9.1 trước đó không thay kiểm baseline MySQL 8.

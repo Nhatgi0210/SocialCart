@@ -1,13 +1,14 @@
+from datetime import datetime, timezone
 from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
 from sqlalchemy import func, select
 
 from shared.auth import AuthError
-from shared.db.models import Conversation, ConversationOutbox, Customer, Message, RealtimeOutbox
-from shared.inbox_http import DB, Limit, Page, Platform, customer_data, inbox_service, paged, success, utc
+from shared.db.models import AIAction, Conversation, ConversationOutbox, Customer, Message, RealtimeOutbox
+from shared.inbox_http import DB, Limit, Page, Platform, customer_data, inbox_service, internal_token, paged, success, utc
 from shared.idempotency import run_mutation
 from app.delivery import message_data, outgoing_worker
 from app.incoming import register_incoming
@@ -56,6 +57,36 @@ class StatusUpdate(VersionedUpdate):
 
 class AIUpdate(VersionedUpdate):
     ai_status: Literal["AI_HANDLING", "SELLER_HANDLING"]
+
+
+class AIContextPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_generation: Annotated[int, Field(strict=True, ge=0)]
+    ai_context: dict | None
+    expires_at: datetime | None
+
+
+class AIActionInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    incoming_message_id: UUID
+    expected_generation: Annotated[int, Field(strict=True, ge=0)]
+    action_id: UUID
+    deadline_at: datetime
+    reply: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)] | None = None
+    handoff_reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)] | None = None
+    ai_context: dict | None = None
+    context_expires_at: datetime | None = None
+    order_id: UUID | None = None
+
+    @model_validator(mode="after")
+    def choose_reply_or_handoff(self):
+        if (self.reply is None) == (self.handoff_reason is None):
+            raise ValueError("Provide a reply or handoff reason")
+        if self.context_expires_at is not None and self.context_expires_at.tzinfo is None:
+            raise ValueError("Context expiration must include timezone")
+        if self.deadline_at.tzinfo is None:
+            raise ValueError("AI deadline must include timezone")
+        return self
 
 
 recent_message = (select(func.left(Message.content, 200)).where(Message.conversation_id == Conversation.id)
@@ -214,6 +245,116 @@ async def retry_message(id: UUID, message_id: UUID, key: Key, actor: Seller, db:
         return success(message_data(row))
 
     return await run_mutation(db, actor["sub"], "message.retry", key, {"id": str(id), "message_id": str(message_id)}, mutate)
+
+
+@app.get("/internal/conversations/{id}/ai-context", dependencies=[Depends(internal_token)])
+async def get_ai_context(id: UUID, db: DB, history_limit: int = 20, incoming_message_id: UUID | None = None):
+    if history_limit < 1 or history_limit > 20:
+        raise AuthError(422, "VALIDATION_ERROR", "history_limit must be between 1 and 20")
+    conversation = await find_conversation(db, id)
+    customer = await db.get(Customer, conversation.customer_id)
+    if incoming_message_id is not None:
+        incoming = await db.get(Message, str(incoming_message_id))
+        if incoming is None or incoming.conversation_id != conversation.id or incoming.sender != "CUSTOMER":
+            raise AuthError(422, "VALIDATION_ERROR", "Tin nhắn nguồn không thuộc hội thoại này")
+        previous_limit = history_limit - 1
+        previous = list(await db.scalars(select(Message).where(
+            Message.conversation_id == conversation.id, Message.id != str(incoming_message_id)
+        ).order_by(Message.created_at.desc(), Message.id.desc()).limit(previous_limit))) if previous_limit else []
+        rows = list(reversed(previous)) + [incoming]
+    else:
+        rows = list(reversed(list(await db.scalars(select(Message).where(Message.conversation_id == conversation.id)
+                                                   .order_by(Message.created_at.desc(), Message.id.desc())
+                                                   .limit(history_limit)))))
+    return success({
+        "id": conversation.id, "customer_id": conversation.customer_id,
+        "customer_name": customer.display_name if customer else None,
+        "status": conversation.status, "ai_status": conversation.ai_status,
+        "version": conversation.version, "ai_generation": conversation.ai_generation,
+        "ai_context": conversation.ai_context,
+        "context_expires_at": utc(conversation.ai_context_expires_at) if conversation.ai_context_expires_at else None,
+        "messages": [{"id": row.id, "sender": row.sender, "content": row.content, "created_at": utc(row.created_at)}
+                     for row in rows],
+    })
+
+
+@app.patch("/internal/conversations/{id}/ai-context", dependencies=[Depends(internal_token)])
+async def patch_ai_context(id: UUID, body: AIContextPatch, db: DB):
+    conversation = await find_conversation(db, id, lock=True)
+    if conversation.ai_status != "AI_HANDLING" or conversation.ai_generation != body.expected_generation:
+        raise AuthError(409, "STALE_AI_ACTION", "AI không còn quyền xử lý hội thoại này")
+    conversation.ai_context = body.ai_context
+    conversation.ai_context_expires_at = (
+        body.expires_at.astimezone(timezone.utc).replace(tzinfo=None) if body.expires_at else None
+    )
+    conversation.version += 1
+    queue_update(db, conversation)
+    await db.commit()
+    return success({"version": conversation.version, "ai_generation": conversation.ai_generation})
+
+
+@app.post("/internal/conversations/{id}/ai-actions", dependencies=[Depends(internal_token)])
+async def apply_ai_action(id: UUID, body: AIActionInput, db: DB):
+    conversation_id = str(id)
+    prior = await db.scalar(select(AIAction).where(AIAction.incoming_message_id == str(body.incoming_message_id)))
+    if prior is not None:
+        if prior.id != str(body.action_id):
+            raise AuthError(409, "IDEMPOTENCY_CONFLICT", "Tin nhắn này đã có kết quả AI khác")
+        return success({"action_id": prior.id, "state": prior.state, "reply_message_id": prior.reply_message_id,
+                        "order_id": prior.order_id, "handoff_reason": prior.handoff_reason})
+
+    conversation = await find_conversation(db, id, lock=True)
+    if conversation.ai_status != "AI_HANDLING" or conversation.ai_generation != body.expected_generation:
+        raise AuthError(409, "STALE_AI_ACTION", "AI không còn quyền xử lý hội thoại này")
+    if body.reply is not None and datetime.now(timezone.utc) >= body.deadline_at:
+        raise AuthError(409, "AI_DEADLINE_EXCEEDED", "Thời hạn xử lý AI đã hết")
+    incoming = await db.get(Message, str(body.incoming_message_id))
+    if incoming is None or incoming.conversation_id != conversation_id or incoming.sender != "CUSTOMER":
+        raise AuthError(422, "VALIDATION_ERROR", "Tin nhắn nguồn không thuộc hội thoại này")
+
+    conversation.ai_context = body.ai_context
+    conversation.ai_context_expires_at = (
+        body.context_expires_at.astimezone(timezone.utc).replace(tzinfo=None)
+        if body.context_expires_at else None
+    )
+    action = AIAction(id=str(body.action_id), incoming_message_id=str(body.incoming_message_id),
+                      conversation_id=conversation.id, expected_generation=body.expected_generation,
+                      order_id=str(body.order_id) if body.order_id else None,
+                      state="HANDOFF" if body.handoff_reason else "REPLY_QUEUED",
+                      handoff_reason=body.handoff_reason)
+    db.add(action)
+    reply_id = None
+    if body.handoff_reason:
+        conversation.ai_status = "NEEDS_SELLER"
+        conversation.ai_generation += 1
+    else:
+        reply = Message(conversation_id=conversation.id, platform=conversation.platform,
+                        platform_account_id=conversation.platform_account_id, sender="AI",
+                        content=body.reply, status="SENDING")
+        db.add(reply)
+        await db.flush()
+        reply_id = reply.id
+        action.reply_message_id = reply.id
+        db.add(ConversationOutbox(conversation_id=conversation.id, message_id=reply.id,
+                                  ai_generation=body.expected_generation, ai_action_id=action.id))
+        db.add(RealtimeOutbox(event_type="message:new", data={"conversation_id": conversation.id,
+                                                               "message_id": reply.id}))
+    conversation.version += 1
+    queue_update(db, conversation)
+    await db.commit()
+    return success({"action_id": action.id, "state": action.state, "reply_message_id": reply_id,
+                    "order_id": action.order_id, "handoff_reason": action.handoff_reason})
+
+
+@app.get("/internal/ai-actions/{action_id}", dependencies=[Depends(internal_token)])
+async def get_ai_action(action_id: UUID, db: DB):
+    action = await db.get(AIAction, str(action_id))
+    if action is None:
+        raise AuthError(404, "NOT_FOUND", "Không tìm thấy kết quả AI")
+    reply = await db.get(Message, action.reply_message_id) if action.reply_message_id else None
+    return success({"action_id": action.id, "state": action.state, "reply_message_id": action.reply_message_id,
+                    "reply_status": reply.status if reply else None, "order_id": action.order_id,
+                    "handoff_reason": action.handoff_reason})
 
 
 app.include_router(router)

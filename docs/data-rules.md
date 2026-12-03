@@ -44,7 +44,7 @@ data sai constraint phải được chủ dữ liệu xử lý trước upgrade,
 | product | products, variants |
 | order | orders, order_items, inventory_movements |
 | service thực hiện mutation | request_idempotency qua helper chung, ghi cùng transaction nghiệp vụ |
-| ai | ai_faqs, ai_config; context hội thoại cập nhật qua conversation-service |
+| ai | ai_faqs, ai_config, ai_jobs, ai_actions; context/quyền hội thoại và outbox gửi vẫn do conversation-service sở hữu |
 | webhook | webhook_receipts, webhook_outbox |
 | realtime | realtime_outbox: service nghiệp vụ ghi cùng transaction; realtime-service chỉ dispatch/sent marker |
 
@@ -95,11 +95,29 @@ Chỉ sửa nội dung khi `PENDING`, yêu cầu `expected_version`. Khi thay it
 
 ## 6. AI và tiếp quản
 
-Worker xử lý tuần tự mỗi hội thoại (lock có token sở hữu + lease), dedupe theo incoming message ID. Chụp conversation version khi bắt đầu, kiểm tra lại `ai_status`, version và deadline ngay trước ghi hành động/gửi. Tin khách mới hoặc đổi quyền AI tăng ai_generation; thao tác chỉ đánh dấu đã đọc không tăng generation. Người bán tắt AI tăng version và generation; kết quả worker cũ không được gửi.
+Incoming message và `ai_jobs` được commit cùng transaction. ai-service poll hàng bền vững bằng
+`FOR UPDATE SKIP LOCKED` + lease; unique incoming-message ID dedupe task. Tin khách mới hoặc
+đổi quyền AI tăng `ai_generation`; thao tác chỉ đánh dấu đã đọc không tăng generation. Worker
+có thể chạy model ngoài lock, nhưng trước từng side effect phải kiểm lại `AI_HANDLING` và
+generation dưới row lock; takeover làm mất quyền các job cũ. Không giữ DB lock khi gọi Gemini.
 
-Chỉ đề xuất action có schema; backend xác thực variant, stock, số lượng và quyền hành động. Không bịa catalog, tài khoản ngân hàng hoặc xác nhận đơn. `needs_human`, lỗi parse/provider, deadline 30 giây từ nhận tin hoặc unknown intent → `NEEDS_SELLER`, không gửi output lỗi tới khách. Timeout thu thập thông tin 1–72 giờ (mặc định 24) là cơ chế riêng: `status=NEW`, reset context, không tạo đơn, AI sẵn sàng.
+Gemini nhận tối đa 20 tin gần nhất, trạng thái thu thập đơn, catalog active, đơn PENDING liên
+quan và FAQ đang bật; không gửi token/secret nền tảng. Output JSON có schema và được Pydantic
+kiểm lại. FAQ trả lời nguyên văn từ DB. Backend tự lấy giá/tên/tồn kho hiện tại, không tin giá,
+trạng thái, xác nhận hay số tài khoản do model trả. Tạo đơn chỉ sau khi khách xác nhận bản tóm
+tắt bằng tin nhắn kế tiếp; chỉ tạo/sửa `PENDING`, không giữ kho. Order-service khóa conversation,
+kiểm message nguồn, generation, deadline, quyền sở hữu đơn và version trong transaction.
 
-Với retry kỹ thuật, tổng thời gian vẫn trong deadline 30 giây, không gửi nhiều câu trả lời cho một message. Trước EXT-01, dùng fixture có nhãn local/simulated; không ghi là đã chạy Gemini thật.
+Action và reply được ghi bền vững; retry cùng action ID khôi phục kết quả đã commit, không nhân
+đơn/tin. Outbox AI mang generation/action ID và kiểm trạng thái trước khi đánh dấu dispatch.
+Takeover trước claim ngăn gửi; request provider đã được claim và bắt đầu trước takeover không
+thể thu hồi. `needs_human`, lỗi parse/provider, deadline 30 giây từ lúc nhận hoặc unknown intent
+chuyển `NEEDS_SELLER`, không gửi output lỗi. Timeout thu thập 1–72 giờ (mặc định 24) reset
+context, đặt `status=NEW`, không tạo đơn; generation tăng để timer/job cũ mất hiệu lực.
+
+Với retry kỹ thuật, deadline 30 giây không được đặt lại. Không log prompt, PII hay response
+provider đầy đủ. Candidate model, structured output và giới hạn tài khoản phải được xác minh
+bằng smoke riêng; test với fixture/provider mock không được ghi là Gemini live.
 
 ## 7. Phiên đăng nhập và cấu hình
 

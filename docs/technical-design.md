@@ -43,11 +43,11 @@ Chi tiết kiến trúc và phạm vi ở [mobile-plan](mobile-plan.md). Chưa c
 
 ### Baseline backend và web
 
-Python 3.11, FastAPI 0.115.x, SQLAlchemy 2.x async với aiomysql, Alembic, Pydantic 2.x; Celery 5.x; python-socketio 5.x. Frontend React 18 + TypeScript + Vite + MUI 5, TanStack Query 5, Zustand, Router 6, Axios, Socket.IO client 4.x. Auth RS256; local file storage V1, Cloudinary là hướng mở rộng.
+Python 3.11, FastAPI 0.115.x, SQLAlchemy 2.x async với aiomysql, Alembic, Pydantic 2.x; Celery 5.x là lựa chọn worker nền trong baseline, còn AI-01 hiện poll MySQL trong background task của ai-service; python-socketio 5.x. Frontend React 18 + TypeScript + Vite + MUI 5, TanStack Query 5, Zustand, Router 6, Axios, Socket.IO client 4.x. Auth RS256; local file storage V1, Cloudinary là hướng mở rộng.
 
 Đây là baseline major/minor từ thiết kế; BOOT-01/02 chốt patch tương thích, pin/lock và kiểm chứng theo [setup](setup.md). Không tự nâng major hoặc tuyên bố các package đã cài.
 
-**Gemini:** lựa chọn lịch sử là Gemini 1.5 Pro. Google ghi model này đã shutdown ngày 2025-09-29 trong [changelog chính thức](https://ai.google.dev/gemini-api/docs/changelog#september-29-2025), được đọc ngày 2026-10-19. Không dùng `gemini-1.5-pro` làm default chạy được. INT-01 cần chọn model Gemini khả dụng với tài khoản, kiểm chứng structured output/độ trễ/chi phí; `GEMINI_MODEL` để trống đến khi chốt. Không tự thay nhà cung cấp hoặc ghi một model mới là đã được người dùng chọn.
+**Gemini:** lựa chọn lịch sử là Gemini 1.5 Pro; Google ghi model này shutdown ngày 2025-09-29 trong [changelog chính thức](https://ai.google.dev/gemini-api/docs/changelog#september-29-2025). Không dùng `gemini-1.5-pro` làm default. Candidate `gemini-3.8-flash` đã được model catalog của project liệt kê ngày 2026-12-03, nhưng structured generation bị HTTP 403 do project billing/tier; EXT-01 chưa xác nhận model chạy được. Giữ `AI_ENABLED=false` đến khi `scripts/check-gemini.py --smoke` pass. Không tự thay nhà cung cấp hoặc ghi model mới là lựa chọn đã được người dùng chốt; xem [bằng chứng](project-status.md#ai-0102--implementation-local-2026-12-03-live-blocked).
 
 ## 3. Thư mục chuẩn
 

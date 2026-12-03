@@ -1,7 +1,9 @@
+from datetime import datetime, timezone
 from typing import Annotated
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Header
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
@@ -9,8 +11,8 @@ from shared.idempotency import run_mutation
 from app.inventory import deduct_stock, restore_stock, save_items
 from app.schemas import ChangeStatus, CreateOrder, EditOrder, OrderStatus
 from shared.auth import AuthError
-from shared.db.models import Conversation, Order, OrderItem, RealtimeOutbox
-from shared.inbox_http import DB, Limit, Page, inbox_service, paged, success, utc
+from shared.db.models import Conversation, Message, Order, OrderItem, RealtimeOutbox
+from shared.inbox_http import DB, Limit, Page, inbox_service, internal_token, paged, success, utc
 
 app, seller = inbox_service("order-service")
 router = APIRouter(prefix="/api/v1/orders", dependencies=[Depends(seller)])
@@ -21,6 +23,35 @@ NEXT_STATUS = {
     "PENDING": {"CONFIRMED", "CANCELLED"}, "CONFIRMED": {"SHIPPING", "CANCELLED"},
     "SHIPPING": {"COMPLETED", "CANCELLED"},
 }
+
+
+class AIOrderCreate(CreateOrder):
+    source_message_id: UUID
+    action_id: UUID
+    expected_generation: Annotated[int, Field(strict=True, ge=0)]
+    deadline_at: datetime
+
+    @field_validator("deadline_at")
+    @classmethod
+    def ai_deadline_timezone(cls, value):
+        if value.tzinfo is None:
+            raise ValueError("AI deadline must include timezone")
+        return value
+
+
+class AIOrderEdit(EditOrder):
+    conversation_id: UUID
+    source_message_id: UUID
+    action_id: UUID
+    expected_generation: Annotated[int, Field(strict=True, ge=0)]
+    deadline_at: datetime
+
+    @field_validator("deadline_at")
+    @classmethod
+    def ai_deadline_timezone(cls, value):
+        if value.tzinfo is None:
+            raise ValueError("AI deadline must include timezone")
+        return value
 
 
 def order_data(order, items):
@@ -141,6 +172,81 @@ async def change_status(id: UUID, body: ChangeStatus, key: Key, actor: Seller, d
 
     request = {"id": str(id), "body": body.model_dump(mode="json")}
     return await run_mutation(db, actor["sub"], "order.status", key, request, mutate)
+
+
+async def check_ai_fence(db, conversation_id, source_message_id, expected_generation, deadline_at):
+    conversation = await db.scalar(select(Conversation).where(Conversation.id == str(conversation_id)).with_for_update())
+    if datetime.now(timezone.utc) >= deadline_at:
+        raise AuthError(409, "AI_DEADLINE_EXCEEDED", "Thời hạn xử lý AI đã hết")
+    if (conversation is None or conversation.ai_status != "AI_HANDLING"
+            or conversation.ai_generation != expected_generation):
+        raise AuthError(409, "STALE_AI_ACTION", "AI không còn quyền thay đổi đơn hàng")
+    source = await db.get(Message, str(source_message_id))
+    if source is None or source.conversation_id != conversation.id or source.sender != "CUSTOMER":
+        raise AuthError(422, "VALIDATION_ERROR", "Tin nhắn nguồn không thuộc hội thoại này")
+    return conversation
+
+
+@app.get("/internal/conversations/{conversation_id}/orders", dependencies=[Depends(internal_token)])
+async def ai_conversation_orders(conversation_id: UUID, db: DB):
+    rows = await db.scalars(select(Order).options(selectinload(Order.items))
+                            .where(Order.conversation_id == str(conversation_id))
+                            .order_by(Order.created_at.desc(), Order.id.desc()).limit(20))
+    return success([order_data(row, row.items) for row in rows])
+
+
+@app.post("/internal/orders", status_code=201, dependencies=[Depends(internal_token)])
+async def ai_create_order(body: AIOrderCreate, db: DB):
+    async def mutate():
+        conversation = await check_ai_fence(db, body.conversation_id, body.source_message_id,
+                                            body.expected_generation, body.deadline_at)
+        if conversation.customer_id != str(body.customer_id):
+            raise AuthError(422, "VALIDATION_ERROR", "Hội thoại không thuộc khách hàng đã chọn")
+        order_id = uuid4()
+        order = Order(id=str(order_id), order_code="DH-" + order_id.hex.upper(),
+                      customer_id=conversation.customer_id, conversation_id=conversation.id,
+                      shipping_name=body.customer_name, shipping_phone=body.phone_number,
+                      shipping_address=body.address, note=body.note, created_by="AI")
+        items = await save_items(db, order, body.items, [])
+        db.add(order)
+        await db.flush([order])
+        if datetime.now(timezone.utc) >= body.deadline_at:
+            raise AuthError(409, "AI_DEADLINE_EXCEEDED", "Thời hạn xử lý AI đã hết")
+        await db.flush()
+        queue_event(db, order, "order:created")
+        return success(order_data(order, items))
+
+    request = body.model_dump(mode="json")
+    return await run_mutation(db, "ai-service", "order.ai.create", str(body.action_id), request, mutate)
+
+
+@app.patch("/internal/orders/{id}", dependencies=[Depends(internal_token)])
+async def ai_edit_order(id: UUID, body: AIOrderEdit, db: DB):
+    async def mutate():
+        conversation = await check_ai_fence(db, body.conversation_id, body.source_message_id,
+                                            body.expected_generation, body.deadline_at)
+        order = await find_order(db, id, lock=True)
+        if order.conversation_id != conversation.id:
+            raise AuthError(404, "NOT_FOUND", "Không tìm thấy đơn trong hội thoại này")
+        check_version(order, body.expected_version)
+        if order.status != "PENDING":
+            raise AuthError(409, "INVALID_TRANSITION", "AI chỉ được sửa đơn chờ xác nhận")
+        items = list(await db.scalars(select(OrderItem).where(OrderItem.order_id == order.id)))
+        for field in body.model_fields_set - {
+            "expected_version", "source_message_id", "action_id", "expected_generation", "conversation_id", "deadline_at",
+        }:
+            setattr(order, SHIPPING_FIELDS.get(field, field), getattr(body, field))
+        if "items" in body.model_fields_set and body.items is not None:
+            items = await save_items(db, order, body.items, items)
+        order.version += 1
+        if datetime.now(timezone.utc) >= body.deadline_at:
+            raise AuthError(409, "AI_DEADLINE_EXCEEDED", "Thời hạn xử lý AI đã hết")
+        await db.flush()
+        queue_event(db, order, "order:updated")
+        return success(order_data(order, items))
+
+    request = {"id": str(id), "body": body.model_dump(mode="json", exclude_unset=True)}
+    return await run_mutation(db, "ai-service", "order.ai.edit", str(body.action_id), request, mutate)
 
 
 app.include_router(router)

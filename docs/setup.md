@@ -90,8 +90,8 @@ cổng 3306, cấu hình `DATABASE_URL` cho DB local đó và chỉ bật Redis 
 
 Service khách hàng chạy cổng 8003 và hội thoại chạy cổng 8002. UI gọi Gateway cổng 8000.
 Endpoint upsert nội bộ cần `INTERNAL_SERVICE_TOKEN` ở backend. Demo đọc tin, lưu ghi chú
-và đổi trạng thái trực tiếp trên MySQL. Gửi tin qua nền tảng, AI worker và realtime thuộc
-SEND-01 và AI-01. RT-01 bổ sung cập nhật trạng thái trực tiếp; xem phần dưới.
+và đổi trạng thái trực tiếp trên MySQL. Gửi tin qua nền tảng thuộc SEND-01; AI worker thuộc
+AI-01/02 và realtime Inbox thuộc RT-01; xem các phần tương ứng bên dưới.
 
 ## Realtime Inbox — RT-01
 
@@ -195,7 +195,7 @@ Mở `http://127.0.0.1:5500`. Tài khoản minh họa nằm trong `prototype/moc
 | Backend | FastAPI 0.115.x, SQLAlchemy 2.x, Pydantic 2.x, Alembic; pin patch trong requirements đã kiểm thử |
 | Frontend | React 18.3.1, TypeScript 5.9.3, MUI 5.18.0, TanStack Query 5, Zustand 5, Router 6; xem package.json/lockfile |
 | Hạ tầng | MySQL 8.0, Redis 7, Docker Compose v2; Compose hiện mới pin major tag, còn phải khóa patch/digest ở BOOT-01 |
-| Worker | Celery 5.x; worker chuẩn chạy Linux/WSL2, không mặc định khẳng định Windows native được hỗ trợ |
+| Worker | AI-01 hiện dùng background poll trong ai-service; Celery chưa tham gia luồng AI này |
 | Tích hợp | ngrok và tài khoản test Facebook/Zalo OA; Gemini model xác minh trong INT-01 |
 
 Không coi version đang có trên máy là version đã chốt cho dự án. Không tự thay major stack chỉ vì scaffold mặc định dùng phiên bản mới.
@@ -274,9 +274,44 @@ Thay tên/port theo TDD. M0 cần Gateway/auth; M1/M2 thêm service liên quan, 
 npm.cmd --prefix frontend run dev -- --host 127.0.0.1
 ```
 
-Worker sau AI-01 chạy trong Linux/WSL2 với venv Linux riêng, từ `backend/ai-service`; đặt PYTHONPATH trỏ `backend/`, dùng `celery -A app.celery_app:celery_app worker --loglevel=info`. Không dùng venv Windows trong WSL. Connection host của DB/Redis phải thực sự truy cập được từ môi trường worker.
+AI worker được khởi động cùng ai-service bằng background task và poll `ai_jobs` trong MySQL;
+không chạy thêm Celery process. Dùng `start-services.ps1 -Milestone M3` để khởi động ai-service
+cùng conversation/order/product/webhook/platform services. Tất cả process phải dùng cùng
+DATABASE_URL, INTERNAL_SERVICE_TOKEN và cấu hình Redis; message live còn cần platform account
+đã kết nối và webhook HTTPS như mục 6.
 
-## 6. Webhook sau INT-01
+## 6. AI-01/02 local
+
+Migration `0008_ai_workflow` thêm `ai_jobs`, `ai_actions`, deadline context và generation fence
+trên outbox. Worker chỉ xếp job khi `AI_ENABLED=true`, có `GEMINI_API_KEY`, `GEMINI_MODEL` và
+hội thoại đang `AI_HANDLING`. Mặc định giữ `AI_ENABLED=false`.
+
+Trước khi bật AI, chạy từ PowerShell ở root:
+
+```powershell
+. .\scripts\use-local-toolchain.ps1
+.\.venv\Scripts\python.exe -X utf8 scripts/check-gemini.py
+.\.venv\Scripts\python.exe -X utf8 scripts/check-gemini.py --smoke
+```
+
+Lệnh đầu kiểm metadata của đúng model/key; `--smoke` gửi một JSON tổng hợp nhỏ, không chứa
+dữ liệu khách hàng. Chỉ khi structured generation PASS mới đặt `AI_ENABLED=true` trong `.env`
+và khởi động lại ai-service. Không gửi API key qua chat hoặc commit `.env`. Ngày 2026-12-03
+project hiện tại liệt kê `gemini-3.8-flash`, nhưng generation trả HTTP 403 do project chưa bật
+billing; vì thế local AI worker sẽ chuyển job sang NEEDS_SELLER cho đến khi smoke pass.
+
+Để kiểm local qua MySQL/Redis, cần DB thử riêng có tên bắt đầu `socialcart_test_` và Redis DB 15,
+sau đó đặt `SC_TEST_DATABASE_URL`/`SC_TEST_REDIS_URL` theo cách ly mô tả trong test. Không trỏ
+hai biến này vào database ứng dụng. Chạy unit checks bằng:
+
+```powershell
+.\.venv\Scripts\python.exe -X utf8 -m pytest backend/tests/test_ai_workflow.py -q -p no:cacheprovider
+```
+
+Full webhook → Gemini → provider cần EXT-01 và tài khoản/callback live cho FB/Zalo; simulated
+provider hoặc metadata model không chứng minh end-to-end live.
+
+## 7. Webhook sau INT-01
 
 ```powershell
 ngrok http 8000
@@ -284,7 +319,7 @@ ngrok http 8000
 
 Callback `https://<domain-được-cấp>/webhooks/facebook` và `/webhooks/zalo` qua Gateway. Không public trực tiếp DB/Redis/service nội bộ. Gateway giữ nguyên raw bytes/body/signature headers. Verify token dùng đúng `FB_WEBHOOK_VERIFY_TOKEN`. OAuth callback ở `/api/v1/connections/<platform>/oauth/callback`. Chỉ đăng ký webhook sau khi verify signature/durable receipt đã có; không dùng endpoint mô phỏng làm bằng chứng live.
 
-## 7. Kiểm tra sau khi có implementation
+## 8. Kiểm tra sau khi có implementation
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest backend/tests
@@ -309,14 +344,14 @@ Test integration tự upgrade Alembic tới head, tạo seller UUID riêng rồi
 
 Công cụ kiểm tra tài liệu đã có, độc lập ứng dụng: cài `scripts/requirements-docs.txt` vào virtualenv riêng rồi chạy `python scripts/validate-docs.py`. Nó kiểm OpenAPI/examples, link file local và truy vết AC; không chạy ứng dụng hay gọi provider.
 
-## 8. Lỗi thường gặp và vận hành demo
+## 9. Lỗi thường gặp và vận hành demo
 
 | Hiện tượng | Kiểm tra |
 | --- | --- |
 | Thiếu manifest/Compose/migration | Task BOOT chưa làm; không coi là lỗi môi trường |
 | 401 lặp | Cookie credentials, Origin/CORS, RSA public key, issuer/audience, session Redis; không loop refresh vô hạn |
 | Không nhận webhook | Callback thực tế, Gateway route, signature, receipt/outbox, provider delivery log |
-| Có message nhưng AI im lặng | ai_status, worker/outbox, deadline, EXT-01 và adapter flag; không bật AI ngầm |
+| Có message nhưng AI im lặng | `ai_status`, job/lease, `AI_ENABLED`, model/key, deadline và provider status; HTTP 403 từ Gemini cần xử lý billing/tier; không bật AI ngầm |
 | Socket mất cập nhật | Session/socket auth, Redis Pub/Sub, reconnect/refetch; dữ liệu DB vẫn là nguồn chuẩn |
 
 DEMO-01 phải ghi lệnh backup/restore đã thử trên DB local, đường dẫn log, cách restart và replay outbox. Dừng app bằng script/PID hoặc Ctrl+C; `docker compose stop` giữ volume. Không dùng DROP DATABASE hay xóa volume làm bước debug mặc định. Production deploy là mốc riêng, chưa được chứng nhận bởi hướng dẫn demo này.

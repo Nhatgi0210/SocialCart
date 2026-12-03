@@ -17,8 +17,8 @@ npm.cmd --prefix frontend run dev
 ```
 
 M3 bật các service của M2 cùng ai-service :8006 (cấu hình), webhook-service :8007
-và platform-service :8010. Worker outbox chạy trong lifespan của service tương ứng.
-Worker AI/Celery sẽ triển khai theo AI-01, AI-02.
+và platform-service :8010. Worker outbox và AI durable poll chạy trong lifespan của
+service tương ứng; không cần chạy Celery worker riêng cho AI-01/02.
 
 Mở `http://localhost:5173/settings` để thêm/sửa/xóa FAQ, đổi timeout thu thập đơn
 từ 1 đến 72 giờ và lưu thông tin ngân hàng. Bỏ trống cả ba trường ngân hàng để gỡ
@@ -108,11 +108,12 @@ Header chữ ký và payload thật còn cần đối chiếu khi có OA test.
 
 ## Gemini
 
-`GEMINI_MODEL` tiếp tục để trống đến khi xác minh model truy cập được bằng key
-của dự án. Khi đã chọn model, điền key/model rồi chạy
-`python -X utf8 scripts/check-integrations.py --check-gemini` để kiểm metadata.
-Structured output, độ trễ và chi phí cần smoke test riêng trong AI-01.
-[Google model catalog](https://ai.google.dev/gemini-api/docs/models).
+Candidate local hiện là `gemini-3.8-flash`; `.env.example` vẫn tắt `AI_ENABLED`.
+Chạy `python -X utf8 scripts/check-gemini.py` để kiểm metadata và thêm `--smoke` để
+kiểm structured generation bằng JSON tổng hợp. Ngày 2026-12-03 metadata có model nhưng
+Google trả HTTP 403 khi sinh nội dung do billing/tier của project; EXT-01 chưa đạt.
+Chỉ bật AI sau khi smoke pass bằng key dự án. Xem [Google model catalog](https://ai.google.dev/gemini-api/docs/models)
+và [hướng dẫn structured output](https://ai.google.dev/gemini-api/docs/structured-output).
 
 ## Dữ liệu, retry và nghiệm thu
 

@@ -21,7 +21,9 @@ ORDER-01 đã kiểm luồng đơn của người bán và transaction tồn kho
 CFG-01 đã kiểm local ngày 2026-11-18. SEND-01 có outbox và UI, FB-01/ZALO-01 có
 adapter/OAuth/webhook kiểm với provider mô phỏng. Người dùng chưa có tài khoản test,
 quyền hoặc callback HTTPS nên INT-01/FB-01/ZALO-01 live còn chờ. Đọc
-`docs/platform-integration.md` trước khi bật adapter. Tin đến dùng NEEDS_SELLER đến khi AI-01 có worker.
+`docs/platform-integration.md` trước khi bật adapter. AI-01/02 đã có durable worker và
+fence takeover trong code; xem `docs/project-status.md` vì Gemini generation bị project
+billing chặn và integration MySQL mới chưa chạy.
 
 ## Đọc tài liệu theo nhiệm vụ
 

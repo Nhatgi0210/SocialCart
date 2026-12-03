@@ -10,8 +10,9 @@ from sqlalchemy.dialects.mysql import insert
 from shared.auth import AuthError
 from shared.db.models import AIConfig, AIFaq
 from shared.inbox_http import DB, Limit, Page, inbox_service, internal_token, paged, success
+from app.workflow import ai_worker
 
-app, seller = inbox_service("ai-service")
+app, seller = inbox_service("ai-service", background=(ai_worker,))
 router = APIRouter(prefix="/api/v1/ai-config", dependencies=[Depends(seller)])
 Text100 = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 

@@ -81,6 +81,12 @@ M0–M4 hiện có giữ nguyên tiêu chí, mobile có bằng chứng riêng d�
 | MOB-04 | Catalog đọc/chọn variant, đơn hàng và Dashboard | MOB-03, PROD-01, ORDER-01; DASH-01 cho thống kê | AC-13–14c, AC-22–29 trong phạm vi màn hình | Giá từ DB, pending không trừ kho, version/idempotency, tranh chấp web/app trả 409, thống kê thật |
 | MOB-05 | Kiểm thử và demo web–native | MOB-02–04, QA-01 phần liên quan | Các AC trên được nghiệm thu riêng trên mobile | Thiết bị/emulator, OS/build ghi rõ; cùng dữ liệu web/app, auth và reconnect pass; không coi bundle pass là native QA |
 
+AI-01/02 có implementation local ngày 2026-12-03: durable AI job/action, Gemini structured output,
+FAQ từ cấu hình DB, thu thập/xác nhận thông tin, tạo/sửa PENDING và takeover fence. Unit tests
+và offline migration compile pass; test luồng MySQL/Redis thật chưa chạy. Model metadata có
+`gemini-3.8-flash`, nhưng generation trả HTTP 403 do project chưa bật billing, vì vậy EXT-01
+và live AI chưa nghiệm thu. Chi tiết bằng chứng và lệnh xem [trạng thái dự án](project-status.md).
+
 ## Hợp đồng giao task (áp dụng cả web và mobile)
 
 Một task ghi: **ID, mục tiêu, FR/AC, tài liệu cần đọc, dependency đã có, phạm vi file/service, đầu ra, cách kiểm tra**. Kết quả bàn giao gồm diff, lệnh/kết quả thực chạy, migration/contract đổi gì, hạn chế và bước tiếp theo. Task chỉ cập nhật DONE khi có bằng chứng tương ứng; task cần live có thể ghi `LOCAL PASS / LIVE BLOCKED`, không gộp thành DONE.

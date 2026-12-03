@@ -70,6 +70,8 @@ class Settings(BaseSettings):
     facebook_enabled: bool = Field(default=False, alias="FACEBOOK_ENABLED")
     zalo_enabled: bool = Field(default=False, alias="ZALO_ENABLED")
     ai_enabled: bool = Field(default=False, alias="AI_ENABLED")
+    gemini_api_key: str = Field(default="", alias="GEMINI_API_KEY")
+    gemini_model: str = Field(default="", alias="GEMINI_MODEL")
     encryption_key: str = Field(default="", alias="ENCRYPTION_KEY")
     public_api_url: str = Field(default="http://localhost:8000", alias="PUBLIC_API_URL")
     frontend_url: str = Field(default="http://localhost:5173", alias="FRONTEND_URL")

@@ -155,6 +155,7 @@ class Conversation(Base):
     is_read: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     ai_context: Mapped[dict | None] = mapped_column(JSON)
+    ai_context_expires_at: Mapped[datetime | None] = mapped_column(DATETIME(fsp=6))
     ai_generation: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     last_message_at: Mapped[datetime | None] = mapped_column(DATETIME(fsp=6))
     created_at: Mapped[datetime] = mapped_column(DATETIME(fsp=6), default=_now, nullable=False)
@@ -245,6 +246,8 @@ class ConversationOutbox(Base):
     )
     attempt_count: Mapped[int] = mapped_column(SmallInteger, default=0, nullable=False)
     next_attempt_at: Mapped[datetime | None] = mapped_column(DATETIME(fsp=6))
+    ai_generation: Mapped[int | None] = mapped_column(Integer)
+    ai_action_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("ai_actions.id"))
     created_at: Mapped[datetime] = mapped_column(DATETIME(fsp=6), default=_now, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DATETIME(fsp=6), default=_now, onupdate=_now, nullable=False)
 
@@ -430,6 +433,61 @@ class AIConfig(Base):
 
     __table_args__ = (
         Index("ix_ai_config_key", "key"),
+        {"mysql_engine": "InnoDB"},
+    )
+
+
+class AIAction(Base):
+    """Conversation-owned idempotent AI reply/handoff and dispatch fence."""
+    __tablename__ = "ai_actions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    incoming_message_id: Mapped[str] = mapped_column(String(36), ForeignKey("messages.id"), nullable=False, unique=True)
+    conversation_id: Mapped[str] = mapped_column(String(36), ForeignKey("conversations.id"), nullable=False)
+    expected_generation: Mapped[int] = mapped_column(Integer, nullable=False)
+    reply_message_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("messages.id"), unique=True)
+    order_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("orders.id"))
+    state: Mapped[str] = mapped_column(
+        Enum("HANDOFF", "REPLY_QUEUED", "SENT", "FAILED", name="ai_action_state_enum"), nullable=False
+    )
+    handoff_reason: Mapped[str | None] = mapped_column(String(500))
+    created_at: Mapped[datetime] = mapped_column(DATETIME(fsp=6), default=_now, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DATETIME(fsp=6), default=_now, onupdate=_now, nullable=False)
+
+    __table_args__ = (
+        CheckConstraint("expected_generation >= 0", name="ck_ai_action_generation_nonneg"),
+        Index("ix_ai_action_conversation", "conversation_id", "created_at"),
+        {"mysql_engine": "InnoDB"},
+    )
+
+
+class AIJob(Base):
+    """Durable incoming-message work; retryable without repeating order/reply side effects."""
+    __tablename__ = "ai_jobs"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    conversation_id: Mapped[str] = mapped_column(String(36), ForeignKey("conversations.id"), nullable=False)
+    incoming_message_id: Mapped[str] = mapped_column(String(36), ForeignKey("messages.id"), nullable=False, unique=True)
+    expected_generation: Mapped[int] = mapped_column(Integer, nullable=False)
+    received_at: Mapped[datetime] = mapped_column(DATETIME(fsp=6), nullable=False)
+    status: Mapped[str] = mapped_column(
+        Enum("PENDING", "PROCESSING", "ORDER_CREATED", "REPLY_QUEUED", "DONE", "HANDOFF", "CANCELLED",
+             name="ai_job_status_enum"), default="PENDING", nullable=False
+    )
+    attempt_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    lease_until: Mapped[datetime | None] = mapped_column(DATETIME(fsp=6))
+    result: Mapped[dict | None] = mapped_column(JSON)
+    order_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("orders.id"))
+    reply_message_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("messages.id"))
+    error_code: Mapped[str | None] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(DATETIME(fsp=6), default=_now, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DATETIME(fsp=6), default=_now, onupdate=_now, nullable=False)
+
+    __table_args__ = (
+        CheckConstraint("expected_generation >= 0", name="ck_ai_job_generation_nonneg"),
+        CheckConstraint("attempt_count >= 0", name="ck_ai_job_attempts_nonneg"),
+        Index("ix_ai_job_due", "status", "lease_until", "received_at"),
+        Index("ix_ai_job_conversation", "conversation_id", "expected_generation"),
         {"mysql_engine": "InnoDB"},
     )
 

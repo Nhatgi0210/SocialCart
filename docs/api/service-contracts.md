@@ -23,29 +23,30 @@ Luồng tiếp nhận từ nền tảng sẽ gọi upsert khi triển khai webho
 | Owner / operation | Input bắt buộc | Output và side effect |
 | --- | --- | --- |
 | customer `POST /internal/customers/upsert` | platform, platform_account_id, platform_user_id; name optional | Customer + created boolean; unique tuple, idempotent |
-| conversation `POST /internal/incoming-messages` | platform, account_id, platform_chat_id, customer_id, platform_msg_id, text, occurred_at | Conversation + message; upsert atomically, dedupe, update unread/recency; outbox message event + AI job; trùng trả cùng IDs |
-| conversation `GET /internal/conversations/{id}/ai-context` | id; history_limit mặc định/tối đa 20 | version, ai_generation, ai_status, ai_context, 20 messages; không kèm token nền tảng |
-| conversation `PATCH /internal/conversations/{id}/ai-context` | expected_generation, ai_context; ai_status nếu handoff | CAS; 409 khi generation khác; tăng version và event sau commit |
-| conversation `POST /internal/conversations/{id}/ai-actions` | incoming_message_id, expected_generation, action_id, reply hoặc handoff_reason | Fence worker; action_id/incoming unique, lưu reply SENDING + outbox send hoặc handoff không gửi; không nhận action confirm order |
-| order `POST /internal/orders` | body như OrderCreate, actor AI, source_message_id/action_id và expected_generation | Order PENDING, created_by AI; idempotency, validate catalog; thực hiện trong serialized AI action workflow |
-| order `PATCH /internal/orders/{id}` | body như OrderUpdate + actor AI + action_id và expected_generation | Chỉ PENDING; version/stock/snapshot theo data-rules; không tự confirm |
+| conversation `POST /internal/incoming-messages` | platform, account_id, platform_chat_id, customer_id, platform_msg_id, text, occurred_at | Conversation + message; upsert atomically, dedupe, update unread/recency; outbox event; tạo AI job khi AI đủ cấu hình và hội thoại đang AI_HANDLING; trùng trả cùng IDs |
+| conversation `GET /internal/conversations/{id}/ai-context` | id; history_limit 1–20; incoming_message_id tùy chọn | Customer, trạng thái/generation/context và tối đa 20 messages; nếu chỉ incoming ID thì giữ chính message đó ở cuối; không kèm token nền tảng |
+| conversation `PATCH /internal/conversations/{id}/ai-context` | expected_generation, ai_context, expires_at | Chỉ ghi nếu vẫn `AI_HANDLING` cùng generation; tăng version và event sau commit |
+| conversation `POST /internal/conversations/{id}/ai-actions` | incoming_message_id, expected_generation, action_id, deadline_at có timezone, reply hoặc handoff_reason, context tùy chọn | Deadline/generation/message nguồn được kiểm dưới lock; action ID idempotent; lưu reply SENDING + outbox hoặc chuyển NEEDS_SELLER; không nhận action xác nhận đơn |
+| order `GET /internal/conversations/{id}/orders` | conversation ID | Đơn gần nhất trong hội thoại cho AI; update chỉ được chọn đơn PENDING thuộc đúng conversation |
+| order `POST /internal/orders` | customer/conversation, thông tin giao hàng/items, source_message_id, action_id, expected_generation, deadline_at | Tạo order PENDING, `created_by=AI`; idempotency, giá/tên/tồn kho được đọc lại từ catalog và khóa trong transaction |
+| order `PATCH /internal/orders/{id}` | conversation_id, patch như OrderUpdate, expected_version, source_message_id, action_id, expected_generation, deadline_at | Chỉ sửa PENDING đúng conversation; version/giá/tồn theo data-rules; không tự confirm |
 | platform `POST /internal/messages/{message_id}/dispatch` | body `{attempt_id: UUID}`; message_id từ path | Server đọc message/conversation/customer và account từ DB. Kết quả accepted + provider_message_id hoặc error_code + delivery_unknown. Claim attempt được lưu bền vững trước khi gọi provider, replay trả kết quả cũ hoặc unknown. |
 | product `GET /internal/catalog` | Bearer `INTERNAL_SERVICE_TOKEN`; `active_only=true` mặc định; `page`, `limit` | Envelope phân trang như `GET /api/v1/products`. Chỉ gồm sản phẩm có biến thể chưa xóa, giá/kho hiện tại. Xác nhận đơn kiểm lại tồn trong transaction. |
 | ai `GET /internal/ai-config` | — | FAQs, timeout, payment template hiện hành; chỉ service được phép gọi |
 
-Các JSON shape customer/conversation/order/message tái sử dụng component trong public OpenAPI; không định nghĩa lại kiểu ID/enum. Input webhook riêng có `account_id`, mapper sang model `platform_account_id`. Invalid returns 422, stale 409, missing 404, auth 401/403, dependency 503. Các operation trên là yêu cầu cho task owner, không phải endpoint đã hoạt động.
+Các JSON shape customer/conversation/order/message tái sử dụng component trong public OpenAPI; không định nghĩa lại kiểu ID/enum. Input webhook riêng có `account_id`, mapper sang model `platform_account_id`. Invalid returns 422, stale/deadline 409, missing 404, auth 401/403, dependency 503. Các endpoint đánh dấu CUST/CFG/AI/ORDER đã có code; test MySQL/provider live được ghi riêng trong [trạng thái dự án](../project-status.md).
 
 ## 3. Độ bền và thứ tự workflow
 
-CFG-01 có `GET /internal/ai-config` với cấu hình và FAQ đang active.
-Incoming endpoint đã triển khai cho worker webhook. Khi nhận tin trong phạm vi hiện tại,
-`AI_HANDLING` chuyển `NEEDS_SELLER` đến khi AI-01 có worker thật.
+CFG-01 có `GET /internal/ai-config` với cấu hình và FAQ đang active. Incoming transaction tạo
+AI job khi `AI_ENABLED=true`, có key/model và hội thoại còn `AI_HANDLING`; nếu thiếu cấu hình
+thì chuyển `NEEDS_SELLER`. Worker đang chạy trong process ai-service theo background poll.
 Outgoing endpoint của Hội thoại lưu message/outbox và takeover cùng transaction.
 Retry dùng cùng message ID, từ chối khi delivery_unknown=true.
 
-Receipt + webhook outbox commit trước ACK. Incoming-message transaction + conversation outbox commit trước publish. Celery/dispatch có thể chạy nhiều lần; unique constraint và action key chống side effect trùng. Redis Pub/Sub có thể mất event; không dùng làm bằng chứng persist/queue durable.
+Receipt + webhook outbox commit trước ACK. Incoming-message transaction + conversation outbox commit trước publish. Background worker/dispatch có thể chạy nhiều lần; unique constraint và action key chống side effect trùng. Redis Pub/Sub có thể mất event; không dùng làm bằng chứng persist/queue durable.
 
-AI action nhiều service cần state machine persisted theo `action_id`: validated → order_created_or_updated (nếu có) → reply_queued → done. Lặp task tiếp tục từ bước bền vững, không tạo đơn thứ hai. Người bán takeover được tuyến tính hóa với action claim tại conversation-service: claim kiểm ai_generation/ai_status trong lock; action chưa claim bị hủy, action đã commit ghi timeline rõ. Không giữ DB lock trong lúc gọi Gemini. Trước dispatch cuối kiểm quyền gửi lại; không thể hủy request provider đã nhận trước takeover, cần test và hiển thị sự kiện theo thời gian thực.
+AI action nhiều service có durable `ai_jobs`/`ai_actions`, state machine `validated → order_created_or_updated` (nếu có) → `reply_queued` → `done`. Retry tiếp tục từ bước đã lưu, không tạo đơn thứ hai. Người bán takeover được tuyến tính hóa với AI action và dispatch claim: mỗi điểm ghi/dispatch kiểm ai_generation/ai_status dưới lock; request provider đã bắt đầu trước takeover không thể thu hồi. Không giữ DB lock trong lúc gọi Gemini.
 
 Outbox publisher đánh dấu sent sau broker acceptance; crash sau publish có thể gây redelivery, consumer phải dedupe. AI deadline từ webhook `received_at`, không reset sau mỗi retry. Retry kỹ thuật hết deadline chuyển NEEDS_SELLER. Nếu DB down trước ACK: 503; Redis down sau receipt: outbox chờ, không mất tin đã nhận.
 
@@ -119,18 +120,20 @@ Baseline JSON cho output model (provider adapter phải ép schema, backend vẫ
   "reply": "Bạn muốn chọn size nào?",
   "needs_human": false,
   "handoff_reason": null,
+  "faq_id": null,
   "extracted_order": {
     "items": [],
     "customer_name": null,
     "phone_number": null,
     "address": null,
-    "note": null
+    "note": null,
+    "target_order_id": null
   }
 }
 ```
 
-Tất cả key trên bắt buộc, không cho key lạ. `intent`: inquiry/buying_intent/ready_to_order/complaint/other; `action`: REPLY/REQUEST_CUSTOMER_CONFIRMATION/CREATE_PENDING_ORDER/UPDATE_PENDING_ORDER/HANDOFF. `reply`: string 1–10000 hoặc null khi HANDOFF; `needs_human`: boolean; `handoff_reason`: string tối đa 500 hoặc null. `items`: array `{variant_id: UUID, quantity: integer>=1}`; field chưa biết null, không dùng chuỗi rỗng thay null. Tên/phone/address theo OpenAPI; model không trả unit_price/total, sender, order status hoặc tài khoản ngân hàng mới.
+Tất cả key trên bắt buộc, không cho key lạ. `intent`: inquiry/buying_intent/ready_to_order/complaint/other; `action`: REPLY/REQUEST_CUSTOMER_CONFIRMATION/CREATE_PENDING_ORDER/UPDATE_PENDING_ORDER/HANDOFF. `reply`: string 1–2000 hoặc null khi HANDOFF; `needs_human`: boolean; `handoff_reason`: string tối đa 500 hoặc null; `faq_id` và `target_order_id`: UUID/null. `items`: array `{variant_id: UUID, quantity: integer>=1}`; field chưa biết null, không dùng chuỗi rỗng thay null. Tên tối đa 100, phone 10–11 chữ số sau chuẩn hóa, address tối đa 500, note tối đa 5000; model không trả unit_price/total, sender, order status hoặc tài khoản ngân hàng mới.
 
 HANDOFF hoặc needs_human=true thì backend không dispatch reply, chuyển NEEDS_SELLER. CREATE chỉ hợp lệ khi backend đang AWAITING_CONFIRMATION, có snapshot tóm tắt hiện hành và incoming message xác nhận từ khách; không tin riêng nhãn ready_to_order để tạo đơn. UPDATE chỉ có target order PENDING thuộc conversation; trạng thái/version kiểm lại trong transaction. Mọi action có action_id do backend tạo, source_message_id và expected_generation; model không quyết định các giá trị này.
 
-Order-service với actor AI kiểm generation hiện hành của conversation dưới row lock trước mutation; thứ tự khóa conversation → order → variants. Không giữ lock trong lúc gọi LLM/provider. Timeline vì vậy phân biệt takeover trước/sau mutation commit; request gửi provider đã nhận trước takeover không thể thu hồi. Retry có cùng action_id tiếp tục workflow persisted thay tạo đơn mới.
+Order-service kiểm generation/deadline và message nguồn dưới row lock trước mutation; thứ tự khóa conversation → order → variants. Conversation-service cũng bắt buộc deadline có timezone và kiểm lại sau khi lấy lock. Không giữ lock trong lúc gọi LLM/provider. Timeline vì vậy phân biệt takeover trước/sau mutation/dispatch claim; request provider đã bắt đầu trước takeover không thể thu hồi. Retry có cùng action_id tiếp tục workflow persisted thay tạo đơn mới.
