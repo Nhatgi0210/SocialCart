@@ -145,8 +145,12 @@ export function InboxPage() {
   }, [selected]);
   const [page, setPage] = useState(1);
   const [platform, setPlatform] = useState('');
-  const [status, setStatus] = useState('');
-  const [aiStatus, setAiStatus] = useState<AIStatus | ''>('');
+  const initialStatus = params.get('status');
+  const initialAiStatus = params.get('ai_status');
+  const [status, setStatus] = useState(initialStatus && initialStatus in statuses ? initialStatus : '');
+  const [aiStatus, setAiStatus] = useState<AIStatus | ''>(
+    initialAiStatus && initialAiStatus in aiStatuses ? (initialAiStatus as AIStatus) : '',
+  );
   const query = useQuery({
     queryKey: ['conversations', page, platform, status, aiStatus],
     queryFn: ({ signal }) => inboxGet<PageResult<Conversation>>('/conversations', signal, {

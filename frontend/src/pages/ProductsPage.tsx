@@ -4,17 +4,18 @@ import {
   Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography,
 } from '@mui/material';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { InboxQueryState } from '../components/InboxQueryState';
 import { ProductForm, VariantForm } from '../components/ProductForms';
 import { api } from '../services/api';
 import { getProduct, listProducts, money, productError, statusLabels, type Variant } from '../services/products';
 
 export function ProductsPage() {
+  const [params] = useSearchParams();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
-  const [lowStock, setLowStock] = useState('');
+  const [lowStock, setLowStock] = useState(params.get('low_stock') === 'true' ? 'low' : '');
   const navigate = useNavigate();
   const products = useQuery({
     queryKey: ['products', page, search, status, lowStock],

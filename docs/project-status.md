@@ -1,5 +1,12 @@
 # Trạng thái dự án SocialCart
 
+## M4 (DASH-01, UX-01, QA-01, DEMO-01) — triển khai & kiểm chứng 2026-12-06
+
+- **DASH-01:** Đã thêm `backend/dashboard-service/app/main.py` (`GET /api/v1/dashboard/stats`, đọc trực tiếp MySQL theo ngày `Asia/Ho_Chi_Minh`), phát sự kiện `dashboard:stats:updated` từ `product-service` qua `RealtimeOutbox`, cập nhật `scripts/start-services.ps1` (`-Milestone M4`) và OpenAPI (`implemented`). Frontend thay shell bằng `DashboardPage.tsx`, nối query filter trên Inbox/Orders/Products và invalidate `['dashboard']` qua Socket.IO.
+- **UX-01:** Đã dựng server prototype `127.0.0.1:5500` nhưng phiên `browser` subagent **BLOCKED** do Chrome thiếu `DevToolsActivePort`; trạng thái từng mục trong [prototype-review](prototype-review.md) giữ nguyên **BLOCKED**.
+- **DEMO-01:** Đã thêm `scripts/backup-db.ps1`, `scripts/restore-db.ps1`, bỏ qua `backups/` trong `.gitignore`, và viết [demo-runbook](demo-runbook.md). Cú pháp PowerShell pass; chạy dump/restore thực tế trên MySQL 8 đang **BLOCKED** do Docker Desktop dừng.
+- **QA-01:** Backend unit/ASGI đạt **64 passed, 10 skipped** (integration MySQL/Redis skip do Docker Desktop engine dừng); frontend `lint`, `typecheck`, **34 passed** (6 files, gồm `DashboardPage.test.tsx`) và `build` (709.69 kB) đều **PASS**. Chi tiết đầy đủ tại [qa-report](qa-report.md).
+
 ## AI-01/02 — implementation local 2026-12-03, live BLOCKED
 
 - Đã thêm Gemini structured-output adapter; FAQ lấy câu trả lời nguyên văn từ cấu hình DB;
@@ -230,7 +237,10 @@ Chưa có `mobile/`, dependency, build, test native hoặc API native. M0 chưa 
 | RT-01 | LOCAL TRANSPORT/CLIENT PASS (2026-11-16) / BROWSER NOT RUN | Outbox, TCP Socket.IO, auth/revoke, Pub/Sub recovery và client mock; xem realtime-verification |
 | ORDER-01 | LOCAL MYSQL PASS (2026-11-17) | Lifecycle và transaction kho người bán; AI-02 tạo/sửa PENDING mới có code, pipeline DB test chưa chạy |
 | AI-01/02 | CODE IMPLEMENTED / MYSQL TEST NOT RUN / GEMINI BLOCKED | Durable workflow và unit tests; project billing chặn generation, platform live còn thiếu credentials/callback |
-| UX-01 | NOT RUN | Chưa nghiệm thu P4.5; việc chọn Concept B không thay thế review runtime |
+| DASH-01 | UNIT/UI SIMULATED PASS / MYSQL TEST SKIPPED (2026-12-06) | `dashboard-service` + `DashboardPage` + filter links + RT invalidation pass unit/Vitest; integration MySQL 8 skip do Docker dừng |
+| UX-01 | BLOCKED (2026-12-06) | Prototype server chạy nhưng Chrome `DevToolsActivePort` không sẵn sàng; chưa nghiệm thu P4.5 |
+| QA-01 | LOCAL SUITE PASS / INTEGRATION & LIVE BLOCKED (2026-12-06) | Xem [qa-report](qa-report.md); 64 backend unit pass (10 integration skipped), 34 frontend tests pass |
+| DEMO-01 | RUNBOOK & SCRIPTS READY / BACKUP RUN BLOCKED (2026-12-06) | Đã có [demo-runbook](demo-runbook.md) và `backup-db.ps1`/`restore-db.ps1`; chưa test thực tế trên Docker MySQL 8 |
 
 **M0 chưa hoàn tất.** Chưa có bằng chứng auth với MySQL/Redis thật hoặc provider live; bằng chứng migration MySQL 9.1 trước đó không thay kiểm baseline MySQL 8.
 

@@ -47,6 +47,7 @@ keys/
 *.pem
 .logs/
 logs/
+backups/
 test-results/
 playwright-report/
 .playwright-cli/

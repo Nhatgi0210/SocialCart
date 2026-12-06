@@ -1951,7 +1951,7 @@ paths:
       x-task: DASH-01
       x-requirements:
       - AC-27
-      x-implementation-status: not-implemented
+      x-implementation-status: implemented
       responses:
         '200':
           description: Contract response; not evidence of a running service.

@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Khởi động các service SocialCart backend ở background với log và PID tracking.
 
@@ -10,6 +10,7 @@
     M1: + conversation-service, customer-service, realtime-service
     M2: + product-service, order-service
     M3: + ai-service (config), webhook-service, platform-service
+    M4: + dashboard-service
 
     Log: logs/<service-name>.log
     PID: logs/pids/<service-name>.pid
@@ -17,13 +18,13 @@
     Dừng: .\scripts\stop-services.ps1 (hoặc Ctrl+C nếu chạy foreground)
 
 .PARAMETER Milestone
-    Mốc triển khai: M0, M1, M2, M3 (mặc định M0)
+    Mốc triển khai: M0, M1, M2, M3, M4 (mặc định M0)
 
 .PARAMETER Service
     Chạy một service cụ thể theo tên (e.g. auth-service)
 #>
 param(
-    [ValidateSet("M0","M1","M2","M3")]
+    [ValidateSet("M0","M1","M2","M3","M4")]
     [string]$Milestone = "M0",
     [string]$Service = ""
 )
@@ -66,6 +67,7 @@ $MilestoneServices = @{
     "M1" = @("api-gateway", "auth-service", "conversation-service", "customer-service", "realtime-service")
     "M2" = @("api-gateway", "auth-service", "conversation-service", "customer-service", "product-service", "order-service", "realtime-service")
     "M3" = @("api-gateway", "auth-service", "conversation-service", "customer-service", "product-service", "order-service", "realtime-service", "ai-service", "webhook-service", "platform-service")
+    "M4" = @("api-gateway", "auth-service", "conversation-service", "customer-service", "product-service", "order-service", "realtime-service", "ai-service", "webhook-service", "platform-service", "dashboard-service")
 }
 
 $ToStart = if ($Service) { @($Service) } else { $MilestoneServices[$Milestone] }

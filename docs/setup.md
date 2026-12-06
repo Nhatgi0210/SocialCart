@@ -354,4 +354,4 @@ Công cụ kiểm tra tài liệu đã có, độc lập ứng dụng: cài `scr
 | Có message nhưng AI im lặng | `ai_status`, job/lease, `AI_ENABLED`, model/key, deadline và provider status; HTTP 403 từ Gemini cần xử lý billing/tier; không bật AI ngầm |
 | Socket mất cập nhật | Session/socket auth, Redis Pub/Sub, reconnect/refetch; dữ liệu DB vẫn là nguồn chuẩn |
 
-DEMO-01 phải ghi lệnh backup/restore đã thử trên DB local, đường dẫn log, cách restart và replay outbox. Dừng app bằng script/PID hoặc Ctrl+C; `docker compose stop` giữ volume. Không dùng DROP DATABASE hay xóa volume làm bước debug mặc định. Production deploy là mốc riêng, chưa được chứng nhận bởi hướng dẫn demo này.
+DEMO-01 xem hướng dẫn chạy demo máy sạch và backup/restore tại [demo-runbook](demo-runbook.md). Dừng app bằng script/PID hoặc Ctrl+C; `docker compose stop` giữ volume. Không dùng DROP DATABASE hay xóa volume làm bước debug mặc định. Production deploy là mốc riêng, chưa được chứng nhận bởi hướng dẫn demo này.

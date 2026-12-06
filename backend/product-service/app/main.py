@@ -12,7 +12,7 @@ from starlette.exceptions import HTTPException
 from app.images import read_image, save_image
 from app.schemas import MAX_INT, ProductCreate, ProductStatus, ProductUpdate, VariantInput, VariantUpdate
 from shared.auth import AuthError
-from shared.db.models import Product, Variant
+from shared.db.models import Product, RealtimeOutbox, Variant
 from shared.inbox_http import DB, Limit, Page, inbox_service, internal_token, paged, success, utc
 from shared.product_images import IMAGE_MAX_BYTES, IMAGE_ROUTE
 
@@ -35,6 +35,10 @@ def product_data(row: Product, variants: list[Variant]):
 def check_total(stock: int):
     if stock > MAX_INT:
         raise AuthError(409, "STOCK_LIMIT", "Tổng tồn kho vượt giới hạn cho phép")
+
+
+def queue_dashboard_update(db):
+    db.add(RealtimeOutbox(event_type="dashboard:stats:updated", data={"changed_at": utc(datetime.now(timezone.utc))}))
 
 
 async def list_catalog(db, page, limit, filters):
@@ -123,6 +127,7 @@ async def create_product(body: ProductCreate, db: DB):
     await db.flush()
     variants = [Variant(product_id=product.id, **entry.model_dump()) for entry in body.variants]
     db.add_all(variants)
+    queue_dashboard_update(db)
     await db.commit()
     return success(product_data(product, variants))
 
@@ -155,6 +160,7 @@ async def delete_product(id: UUID, db: DB):
     for row in variants:
         row.deleted_at = deleted
         row.version += 1
+    queue_dashboard_update(db)
     await db.commit()
     return Response(status_code=204)
 
@@ -166,6 +172,7 @@ async def create_variant(id: UUID, body: VariantInput, db: DB):
     check_total(sum(row.stock for row in variants) + body.stock)
     row = Variant(product_id=product.id, **body.model_dump())
     db.add(row)
+    queue_dashboard_update(db)
     await db.commit()
     return success(variant_data(row))
 
@@ -184,6 +191,7 @@ async def update_variant(id: UUID, variant_id: UUID, body: VariantUpdate, db: DB
         for field, value in edits.items():
             setattr(row, field, value)
         row.version += 1
+        queue_dashboard_update(db)
     await db.commit()
     return success(variant_data(row))
 
@@ -197,6 +205,7 @@ async def delete_variant(id: UUID, variant_id: UUID, db: DB):
     row.version += 1
     if len(variants) == 1:
         product.status = "INACTIVE"
+    queue_dashboard_update(db)
     await db.commit()
     return Response(status_code=204)
 

@@ -52,9 +52,9 @@ export function eventConsumer(client: QueryClient) {
         if (versions.size > 1000) versions.delete(versions.keys().next().value!);
       }
       if (name === 'realtime:resync' || name === 'dashboard:stats:updated') { resync(); return; }
-      const keys: unknown[][] = [['conversations'], ['conversation', data.conversation_id]];
+      const keys: unknown[][] = [['conversations'], ['conversation', data.conversation_id], ['dashboard']];
       if (name.startsWith('message:')) keys.push(['messages', data.conversation_id]);
-      if (name.startsWith('order:')) keys.push(['orders'], ['order', data.order_id], ['products'], ['product'], ['customer'], ['dashboard']);
+      if (name.startsWith('order:')) keys.push(['orders'], ['order', data.order_id], ['products'], ['product'], ['customer']);
       keys.forEach((queryKey) => invalidate(queryKey));
     },
   };

@@ -47,8 +47,8 @@ Mở http://127.0.0.1:5500. Mock account ở prototype/mock-data.js, state reset
 | [Implementation Plan](docs/implementation-plan.md) | Mốc, task, dependency, FR/AC và Definition of Done |
 | [API guide](docs/api/README.md), [OpenAPI](docs/api/openapi.yaml) | Hợp đồng public với schemas/errors/examples |
 | [Service Contracts](docs/api/service-contracts.md) | Internal HTTP, outbox/AI workflow và Socket.IO |
-| [Test Plan](docs/test-plan.md) | Ma trận AC, fixtures, concurrency/failure và bằng chứng |
-| [Setup](docs/setup.md), [.env.example](.env.example) | Chạy được hiện tại và lệnh mục tiêu sau scaffold |
+| [Setup](docs/setup.md), [Demo Runbook](docs/demo-runbook.md), [.env.example](.env.example) | Chạy local, demo máy sạch và backup/restore |
+| [QA Report](docs/qa-report.md), [Test Plan](docs/test-plan.md) | Ma trận AC, báo cáo nghiệm thu và bằng chứng |
 | [Design Brief](docs/product-design-brief.md), [Design Decision](docs/product-design.md) | Interaction contract và Concept B |
 | [Prototype Review](docs/prototype-review.md) | Checklist P4.5, trạng thái chưa chạy và cách ghi issue |
 | [Documentation Validation](docs/documentation-validation.md) | Kết quả kiểm tra bộ tài liệu; giới hạn bằng chứng |

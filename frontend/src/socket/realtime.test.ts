@@ -51,10 +51,10 @@ describe('Realtime invalidation', () => {
     const consumer = eventConsumer(client);
     const first = event(3);
     consumer.receive('conversation:updated', first);
-    expect(invalidate).toHaveBeenCalledTimes(2);
+    expect(invalidate).toHaveBeenCalledTimes(3);
     consumer.receive('conversation:updated', first);
     consumer.receive('conversation:updated', event(2));
-    expect(invalidate).toHaveBeenCalledTimes(2);
+    expect(invalidate).toHaveBeenCalledTimes(3);
     consumer.receive('conversation:updated', event(5));
     expect(invalidate).toHaveBeenCalledWith();
     expect(client.getQueryData(['conversation', conversationId])).toEqual({ version: 9 });
@@ -77,7 +77,7 @@ describe('Realtime invalidation', () => {
       consumer.receive('message:new', { ...event(1), event_type: 'message:new', data });
       await vi.advanceTimersByTimeAsync(0);
       expect(queryFn).toHaveBeenCalledTimes(2);
-      expect(invalidate).toHaveBeenCalledTimes(3);
+      expect(invalidate).toHaveBeenCalledTimes(4);
       expect(client.getQueryData(key)).toEqual(['committed message']);
     } finally {
       unsubscribe();

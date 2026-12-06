@@ -20,6 +20,18 @@ beforeEach(() => {
   auth = new MockAdapter(authTransport);
   business = new MockAdapter(api);
   business.onGet('/conversations').reply(200, { success: true, data: [], meta: { page: 1, limit: 1, total: 0 } });
+  business.onGet('/dashboard/stats').reply(200, {
+    success: true,
+    data: {
+      date: '2026-12-06',
+      timezone: 'Asia/Ho_Chi_Minh',
+      new_conversations_today: 2,
+      needs_seller: 1,
+      unprocessed_conversations: 3,
+      pending_orders: 4,
+      low_stock_variants: 1,
+    },
+  });
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 });
 afterEach(() => { auth.restore(); business.restore(); client.clear(); });
@@ -95,7 +107,8 @@ describe('Auth shell (simulated HTTP)', () => {
     expect(await screen.findByRole('heading', { name: 'Tổng quan' })).toBeVisible();
     expect(screen.getByLabelText('Test pathname')).toHaveTextContent('/dashboard');
     expect(screen.getByText(/Chủ shop thử nghiệm/)).toBeVisible();
-    expect(screen.getByText('Không gian làm việc đang được chuẩn bị')).toBeVisible();
+    expect(await screen.findByText('Hội thoại mới hôm nay')).toBeVisible();
+    expect(screen.getByText('Đơn chờ xác nhận')).toBeVisible();
     await user.click(await screen.findByRole('button', { name: 'Đăng xuất' }));
     expect(screen.getByRole('dialog')).toHaveTextContent('Bạn có chắc muốn đăng xuất?');
     expect(auth.history.post.filter((r) => r.url === '/auth/logout')).toHaveLength(0);

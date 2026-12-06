@@ -1,5 +1,7 @@
 # Kế hoạch triển khai MVP
 
+Cập nhật **2026-12-06 (M4 — DASH-01, UX-01, QA-01, DEMO-01):** `DASH-01` đã triển khai `dashboard-service`, `DashboardPage` và liên kết filter/realtime (kiểm unit/Vitest pass, integration MySQL 8 skip do Docker dừng). `DEMO-01` đã có `backup-db.ps1`, `restore-db.ps1` và [demo-runbook](demo-runbook.md). `UX-01` runtime browser **BLOCKED** (`DevToolsActivePort`). Báo cáo nghiệm thu ở [qa-report](qa-report.md); không gộp phần simulated/skipped thành live/M4 hoàn tất.
+
 CFG-01 có cấu hình và UI đã kiểm local ngày 2026-11-18. SEND-01 có luồng bền vững
 và kiểm thử provider mô phỏng. INT-01, FB-01 và ZALO-01 có adapter/OAuth/webhook,
 còn kiểm live sau khi có App/Page/OA test và URL HTTPS. Xem

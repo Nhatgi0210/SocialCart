@@ -26,8 +26,11 @@ const available: Record<OrderStatus, Action[]> = {
 export function OrdersPage() {
   const [params] = useSearchParams();
   const conversationId = params.get('conversation');
+  const initialStatus = params.get('status');
   const [page, setPage] = useState(1);
-  const [status, setStatus] = useState<OrderStatus | ''>('');
+  const [status, setStatus] = useState<OrderStatus | ''>(
+    initialStatus && initialStatus in orderStatuses ? (initialStatus as OrderStatus) : '',
+  );
   const query = useQuery({
     queryKey: ['orders', 'list', conversationId, status, page],
     queryFn: ({ signal }) => inboxGet<PageResult<Order>>('/orders', signal, {

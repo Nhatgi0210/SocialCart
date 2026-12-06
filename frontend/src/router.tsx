@@ -2,6 +2,7 @@ import { Navigate, Route, createBrowserRouter, createRoutesFromElements } from '
 import { AppShell } from './components/AppShell';
 import { ProtectedRoute, SessionGate } from './components/SessionGate';
 import { LoginPage } from './pages/LoginPage';
+import { DashboardPage } from './pages/DashboardPage';
 import { WorkspacePage } from './pages/WorkspacePage';
 import { CustomerDetailPage, CustomersPage } from './pages/CustomersPage';
 import { InboxPage } from './pages/InboxPage';
@@ -16,7 +17,7 @@ export const routes = createRoutesFromElements(
     <Route element={<ProtectedRoute />}>
       <Route element={<AppShell />}>
         <Route index element={<Navigate to="/dashboard" replace />} />
-        <Route path="dashboard" element={<WorkspacePage title="Tổng quan" />} />
+        <Route path="dashboard" element={<DashboardPage />} />
         <Route path="inbox" element={<InboxPage />} />
         <Route path="customers" element={<CustomersPage />} />
         <Route path="customers/:id" element={<CustomerDetailPage />} />
