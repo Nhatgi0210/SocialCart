@@ -1,6 +1,6 @@
 # Kế hoạch triển khai MVP
 
-Cập nhật **2026-12-06 (M4 — DASH-01, UX-01, QA-01, DEMO-01):** `DASH-01` đã triển khai `dashboard-service`, `DashboardPage` và liên kết filter/realtime (kiểm unit/Vitest pass, integration MySQL 8 skip do Docker dừng). `DEMO-01` đã có `backup-db.ps1`, `restore-db.ps1` và [demo-runbook](demo-runbook.md). `UX-01` runtime browser **BLOCKED** (`DevToolsActivePort`). Báo cáo nghiệm thu ở [qa-report](qa-report.md); không gộp phần simulated/skipped thành live/M4 hoàn tất.
+Cập nhật **2026-12-07 (M4 & MySQL 8/Browser E2E):** đã chạy kiểm chứng toàn bộ trên MySQL 8.0.44 + Redis 7.4.7 (**74 backend tests pass, 0 skip**), thực nghiệm thành công `backup-db.ps1` / `restore-db.ps1`, chạy runtime `UX-01` trên Chromium (`issues: []` sau 4 bản vá), pass E2E M4 2 tab + disconnect/recovery + `390x844`, và pass smoke Gemini `gemini-3.1-flash-lite` (`EXT-01`). Chỉ còn phần live Facebook Page / Zalo OA (`EXT-02/03`) chờ tài khoản test và callback HTTPS. Chi tiết ở [qa-report](qa-report.md) và [project-status](project-status.md).
 
 CFG-01 có cấu hình và UI đã kiểm local ngày 2026-11-18. SEND-01 có luồng bền vững
 và kiểm thử provider mô phỏng. INT-01, FB-01 và ZALO-01 có adapter/OAuth/webhook,

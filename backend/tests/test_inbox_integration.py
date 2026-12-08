@@ -51,9 +51,10 @@ async def test_customer_and_inbox_through_gateway(monkeypatch, rsa_keys):
             yield session
 
     monkeypatch.setattr(Redis, "from_url", lambda *_args, **_kwargs: redis)
-    customer = load_service("customer-service")
-    inbox = load_service("conversation-service")
-    gateway = load_service("api-gateway")
+    monkeypatch.setattr("shared.inbox_http.Redis.from_url", lambda *_args, **_kwargs: redis)
+    customer = load_service("customer-service", fresh=True)
+    inbox = load_service("conversation-service", fresh=True)
+    gateway = load_service("api-gateway", fresh=True)
     monkeypatch.setattr(gateway, "get_redis", lambda: redis)
     for service in (customer, inbox):
         service.app.dependency_overrides[get_session] = db_session

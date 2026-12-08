@@ -60,20 +60,24 @@ if (-not $Force) {
 }
 
 $previousPwd = $env:MYSQL_PWD
+$previousOutputEnc = $OutputEncoding
+$utf8NoBom = [System.Text.UTF8Encoding]::new($false)
 try {
     $env:MYSQL_PWD = $RootPassword
-    $SqlBytes = Get-Content -LiteralPath $ResolvedFile -Raw -Encoding UTF8
+    $OutputEncoding = $utf8NoBom
+    $SqlBytes = [System.IO.File]::ReadAllText($ResolvedFile, [System.Text.Encoding]::UTF8).TrimStart([char]0xFEFF)
     if ($UseLocalMysql) {
-        $SqlBytes | & mysql -h 127.0.0.1 -u root $DbName
+        $SqlBytes | & mysql --default-character-set=utf8mb4 -h 127.0.0.1 -u root $DbName
         if ($LASTEXITCODE -ne 0) { throw "mysql restore thất bại với mã lỗi $LASTEXITCODE" }
         $tableCount = & mysql -N -s -h 127.0.0.1 -u root -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '$DbName';"
     } else {
-        $SqlBytes | & docker exec -i -e "MYSQL_PWD=$RootPassword" $Container mysql -u root $DbName
+        $SqlBytes | & docker exec -i -e "MYSQL_PWD=$RootPassword" $Container mysql --default-character-set=utf8mb4 -u root $DbName
         if ($LASTEXITCODE -ne 0) { throw "docker mysql restore thất bại với mã lỗi $LASTEXITCODE" }
         $tableCount = & docker exec -e "MYSQL_PWD=$RootPassword" $Container mysql -N -s -u root -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '$DbName';"
     }
     if ($LASTEXITCODE -ne 0) { throw "Không kiểm tra được số bảng sau khi khôi phục" }
 } finally {
+    $OutputEncoding = $previousOutputEnc
     $env:MYSQL_PWD = $previousPwd
 }
 

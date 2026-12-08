@@ -58,6 +58,8 @@ function bindLoginForm() {
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
+    const btn = document.getElementById('btn-login');
+    if (btn?.disabled) return;
     clearLoginErrors();
 
     const email = document.getElementById('login-email').value.trim();
@@ -83,7 +85,6 @@ function bindLoginForm() {
     if (!valid) return;
 
     // Simulated auth
-    const btn = document.getElementById('btn-login');
     setLoginLoading(true, btn);
 
     await delay(900);
@@ -110,9 +111,9 @@ function bindLoginForm() {
     });
   });
 
-  // Enter submits form
+  // Enter submits form only when not loading
   form.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') form.requestSubmit();
+    if (e.key === 'Enter' && !document.getElementById('btn-login')?.disabled) form.requestSubmit();
   });
 }
 
@@ -197,8 +198,12 @@ function bindSidebarFilters() {
   document.querySelectorAll('[data-platform-filter]').forEach(btn => {
     btn.addEventListener('click', () => {
       state.platformFilter = btn.dataset.platformFilter;
-      document.querySelectorAll('[data-platform-filter]').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('[data-platform-filter]').forEach(b => {
+        b.classList.remove('active');
+        b.setAttribute('aria-pressed', 'false');
+      });
       btn.classList.add('active');
+      btn.setAttribute('aria-pressed', 'true');
       renderConversationList();
     });
   });
@@ -207,8 +212,12 @@ function bindSidebarFilters() {
   document.querySelectorAll('[data-status-filter]').forEach(btn => {
     btn.addEventListener('click', () => {
       state.statusFilter = btn.dataset.statusFilter;
-      document.querySelectorAll('[data-status-filter]').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('[data-status-filter]').forEach(b => {
+        b.classList.remove('active');
+        b.setAttribute('aria-pressed', 'false');
+      });
       btn.classList.add('active');
+      btn.setAttribute('aria-pressed', 'true');
       renderConversationList();
     });
   });
@@ -327,10 +336,10 @@ function openConversation(convId) {
   renderChatArea(conv);
   renderInfoPanel(conv);
 
-  // Mobile: show chat
+  document.querySelector('.chat-area')?.classList.add('visible');
+  // Mobile: hide sidebar
   if (window.innerWidth <= 768) {
     document.querySelector('.sidebar')?.classList.add('hidden');
-    document.querySelector('.chat-area')?.classList.add('visible');
   }
 }
 
@@ -905,10 +914,15 @@ function openOrderModal(conv) {
   addProductRow();
   updateOrderTotal();
 
-  // Show form, hide success
+  // Show form, hide success, reset submit button
+  const submitBtn = document.getElementById('btn-submit-order');
+  if (submitBtn) {
+    submitBtn.disabled = false;
+    submitBtn.innerHTML = '<span aria-hidden="true">📋</span> Tạo đơn hàng';
+    submitBtn.style.display = '';
+  }
   document.getElementById('order-form-section').style.display = '';
   document.getElementById('order-success-section').classList.remove('visible');
-  document.getElementById('btn-submit-order').style.display = '';
   document.getElementById('btn-cancel-order').style.display = '';
 
   // Clear errors
@@ -1113,6 +1127,8 @@ async function submitOrder() {
   }
 
   // Show success
+  submitBtn.disabled = false;
+  submitBtn.innerHTML = '<span aria-hidden="true">📋</span> Tạo đơn hàng';
   document.getElementById('order-form-section').style.display = 'none';
   submitBtn.style.display = 'none';
   document.getElementById('btn-cancel-order').style.display = 'none';
@@ -1138,7 +1154,11 @@ function showOrderFieldError(id, msg) {
    MOBILE BACK
    ================================================================ */
 function bindMobileBack() {
-  // Delegated — button is added dynamically
+  window.addEventListener('resize', () => {
+    const sidebar = document.querySelector('.sidebar');
+    if (!sidebar) return;
+    sidebar.classList.toggle('hidden', Boolean(state.activeConvId && window.innerWidth <= 768));
+  });
 }
 
 function mobileBack() {
@@ -1152,18 +1172,16 @@ function mobileBack() {
    FOCUS TRAP
    ================================================================ */
 function trapFocus(container) {
-  const focusable = container.querySelectorAll(
-    'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-  );
-  const first = focusable[0];
-  const last = focusable[focusable.length - 1];
-
+  if (container.dataset.trapBound) return;
+  container.dataset.trapBound = '1';
   container.addEventListener('keydown', function handler(e) {
-    if (e.key !== 'Tab') return;
-    if (!container.classList.contains('open')) {
-      container.removeEventListener('keydown', handler);
-      return;
-    }
+    if (e.key !== 'Tab' || !container.classList.contains('open')) return;
+    const focusable = Array.from(
+      container.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')
+    ).filter((el) => !el.disabled && el.offsetParent !== null);
+    if (!focusable.length) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
     if (e.shiftKey) {
       if (document.activeElement === first) { e.preventDefault(); last.focus(); }
     } else {

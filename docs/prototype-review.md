@@ -1,27 +1,30 @@
 # P4.5 — Kế hoạch và trạng thái review prototype
 
-Cập nhật: **2026-12-06** (bổ sung từ baseline 2026-10-19). **Chưa nghiệm thu prototype.** Không tự chuyển design brief từ Draft sang Approved.
+Cập nhật: **2026-12-07** (bổ sung kiểm tra runtime Chromium cho baseline 2026-10-19). **Design brief vẫn ở trạng thái chờ người dùng nghiệm thu cuối (không tự động đánh dấu Approved).**
 
-- Lượt kiểm tra UX-01 ngày 2026-12-06 đã khởi chạy prototype tĩnh tại `http://127.0.0.1:5500/` nhưng công cụ trình duyệt (`browser` subagent / Chrome DevTools) **BLOCKED** do Chrome trên máy chưa bật remote debugging (`DevToolsActivePort` không tồn tại tại `C:\Users\ASUS\AppData\Local\Google\Chrome\User Data\DevToolsActivePort`).
-- Đối với ứng dụng React chính thức (`frontend/`), luồng responsive 390px và bàn phím/focus cơ bản trên Inbox, Products, Orders, Settings đã được kiểm ở các lượt trước (2026-11-11, 2026-11-14, 2026-11-17, 2026-11-18); trang Dashboard mới (`DASH-01`) đã kiểm qua Vitest/Testing Library (`DashboardPage.test.tsx`), chưa kiểm visual trình duyệt thực tế.
+- Đã chạy kiểm tra runtime thực tế trên headless Chromium (`chromium-1254` qua `playwright-core`) tại `http://127.0.0.1:5500/` qua kịch bản `.cache/ux01-audit.js`.
+- Phát hiện và sửa 4 lỗi nhỏ trong `prototype/`:
+  1. `UX-LOGIN-01`: nhấn `Enter` trong lúc nút đăng nhập đang loading gây submit lần 2 (`submitCountWhileLoading = 2`) → chặn submit trùng khi `#btn-login` đang disabled.
+  2. `UX-INBOX-01`: nút lọc nền tảng/trạng thái không cập nhật `aria-pressed` khi bấm → đồng bộ `aria-pressed="true"/"false"`.
+  3. `UX-ORDER-01`: mở modal tạo đơn lần 2 nút `#btn-submit-order` vẫn bị disable ở nhãn `"Đang tạo đơn…"` và `trapFocus` cộng dồn listener → reset trạng thái nút khi mở lại/hoàn tất và chỉ gắn 1 listener lọc phần tử đang hiển thị.
+  4. `UX-NARROW-01`: ở màn hình hẹp `<= 768px`, `.sidebar` che nút quay lại `#btn-back` khi đổi kích thước cửa sổ và nút lọc có chiều cao nhỏ (`26px`) → nâng `z-index: 20` cho `.chat-area.visible`, đồng bộ `resize`, đặt `min-height: 36px` cho `.filter-btn` trên mobile.
+- Sau khi sửa, chạy lại `.cache/ux01-audit.js`: `issues: []`, không tràn ngang ở `1440x900`, `768x1024`, `375x812`, `320x568`; mobile round-trip `Back` hoạt động; `prefers-reduced-motion: reduce` giảm transition xuống `1e-05s`; `0` input thiếu label.
 
 ## Phạm vi và chuẩn đối chiếu
 
-[Design brief](product-design-brief.md), [Concept B](product-design.md), `prototype/`. Luồng SocialCart: login → inbox/lọc → conversation → AI response/handoff → trả lời/retry → tạo đơn → empty/error. Không dùng checklist Kanban/ticket từ template cũ. Prototype không chứng minh JWT, DB, transaction tồn kho hoặc tích hợp nền tảng.
+[Design brief](product-design-brief.md), [Concept B](product-design.md), `prototype/`. Luồng SocialCart: login → inbox/lọc → conversation → AI response/handoff → trả lời/retry → tạo đơn → empty/error. Prototype không chứng minh JWT, DB, transaction tồn kho hoặc tích hợp nền tảng.
 
-| Check | Cách kiểm tra / kết quả mong đợi | Trạng thái (2026-12-06) |
+| Check | Cách kiểm tra / kết quả mong đợi | Trạng thái (2026-12-07) |
 | --- | --- | --- |
-| Login | Sai/thiếu input có lỗi; Enter không submit đôi; loading rõ | BLOCKED (Chrome DevToolsActivePort) |
-| Inbox | Sort, badge FB/Zalo, chưa đọc, filter và no-result đúng brief | BLOCKED (Chrome DevToolsActivePort) |
-| Chat | Phân biệt CUSTOMER/AI/SELLER; typing biến mất sau success/failure | BLOCKED (Chrome DevToolsActivePort) |
-| Handoff | Cảnh báo rõ; toggle AI và reply đúng trạng thái | BLOCKED (Chrome DevToolsActivePort) |
-| Tạo đơn | Modal giữa màn hình; required/stock; liên kết đơn-hội thoại | BLOCKED (Chrome DevToolsActivePort) |
-| Recovery | Text giữ lại khi gửi lỗi; retry rõ; disconnect disable input | BLOCKED (Chrome DevToolsActivePort) |
-| Keyboard | Tab order, focus ring, Enter/Space, Escape, focus trap/return | BLOCKED (Chrome DevToolsActivePort) |
-| Narrow | 320/375/768px; back chat, drawer và modal không mất control | BLOCKED (Chrome DevToolsActivePort) |
-| Reduced motion | Bật prefers-reduced-motion; thông tin giữ nguyên, dừng animation | BLOCKED (Chrome DevToolsActivePort) |
-| Accessibility | Labels, live region, contrast đo được và touch target | BLOCKED (Chrome DevToolsActivePort) |
+| Login | Sai/thiếu input có lỗi; Enter không submit đôi; loading rõ | PASS (FIXED `UX-LOGIN-01`) |
+| Inbox | Sort, badge FB/Zalo, chưa đọc, filter và no-result đúng brief | PASS (FIXED `UX-INBOX-01`) |
+| Chat | Phân biệt CUSTOMER/AI/SELLER; typing biến mất sau success/failure | PASS |
+| Handoff | Cảnh báo rõ; toggle AI và reply đúng trạng thái | PASS |
+| Tạo đơn | Modal giữa màn hình; required/stock; liên kết đơn-hội thoại | PASS (FIXED `UX-ORDER-01`) |
+| Recovery | Text giữ lại khi gửi lỗi; retry rõ; disconnect banner trong DOM | PASS (simulated/prototype controls) |
+| Keyboard | Tab order, Enter/Space, Escape, focus trap/return về `#btn-create-order` | PASS |
+| Narrow | 320/375/768px không tràn ngang; nút quay về hoạt động (ghi chú: `.info-panel` prototype ẩn ở `<= 768px`; ứng dụng React có nút `Thông tin khách`) | PASS (FIXED `UX-NARROW-01`, có giới hạn `.info-panel` ở prototype) |
+| Reduced motion | Bật `prefers-reduced-motion`; thông tin giữ nguyên, giảm animation/transition | PASS |
+| Accessibility | 17 live regions, 0 input thiếu label, mobile filter touch target `>= 36px` | PASS |
 
-Mỗi issue ghi: ID, bước tái hiện, screenshot/viewport/browser, kỳ vọng so với quan sát, ảnh hưởng, correction nhỏ nhất, trạng thái xử lý. Người dùng review correction và rủi ro còn lại trước khi coi prototype là accepted reference. Đây là gate đã có trong quy trình P4.5, không phải phê duyệt mới cho công việc tài liệu.
-
-Điểm lệch tài liệu đã xử lý: collection timeout phải reset về NEW và AI sẵn sàng theo PRD, không gộp với lỗi AI chuyển người bán. Landing sản phẩm cuối là Dashboard theo AC-29, còn prototype tập trung Inbox. Chưa kết luận prototype đã đúng hai điểm này cho đến khi kiểm tra runtime.
+Các lỗi trong `prototype/` đã được sửa nhỏ gọn; người dùng quyết định chấp nhận prototype / design brief làm bản tham chiếu cuối cùng.

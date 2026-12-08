@@ -9,7 +9,7 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from redis.asyncio import Redis
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
@@ -42,9 +42,10 @@ async def test_dashboard_stats_mysql_and_product_outbox(monkeypatch, rsa_keys):
             yield db
 
     monkeypatch.setattr(Redis, "from_url", lambda *_args, **_kwargs: redis)
-    dashboard = load_service("dashboard-service")
-    product_svc = load_service("product-service")
-    gateway = load_service("api-gateway")
+    monkeypatch.setattr("shared.inbox_http.Redis.from_url", lambda *_args, **_kwargs: redis)
+    dashboard = load_service("dashboard-service", fresh=True)
+    product_svc = load_service("product-service", fresh=True)
+    gateway = load_service("api-gateway", fresh=True)
     dashboard.app.dependency_overrides[get_session] = db_session
     product_svc.app.dependency_overrides[get_session] = db_session
     monkeypatch.setattr(dashboard.app.state, "redis", redis)
@@ -174,6 +175,20 @@ async def test_dashboard_stats_mysql_and_product_outbox(monkeypatch, rsa_keys):
     finally:
         dashboard.app.dependency_overrides.clear()
         product_svc.app.dependency_overrides.clear()
+        async with factory.begin() as db:
+            await db.execute(delete(RealtimeOutbox))
+            await db.execute(delete(OrderItem).where(OrderItem.order_id.in_([pending.id, confirmed.id])))
+            await db.execute(delete(Order).where(Order.id.in_([pending.id, confirmed.id])))
+            await db.execute(
+                delete(Conversation).where(
+                    Conversation.id.in_([conv_new_today.id, conv_in_progress_old.id, conv_resolved_today.id])
+                )
+            )
+            await db.execute(
+                delete(Variant).where(Variant.id.in_([low_var.id, ok_var.id, deleted_var.id, deleted_prod_var.id]))
+            )
+            await db.execute(delete(Product).where(Product.id.in_([active_prod.id, deleted_prod.id])))
+            await db.execute(delete(Customer).where(Customer.id == customer.id))
         await redis.delete(session_key(sid))
         await redis.aclose()
         await engine.dispose()

@@ -1,4 +1,5 @@
 """Unit and HTTP ASGI tests for dashboard-service and Gateway routing (simulated DB/Redis)."""
+import sys
 from datetime import datetime, timezone
 from unittest.mock import AsyncMock
 from uuid import uuid4
@@ -81,4 +82,5 @@ async def test_dashboard_stats_gateway_auth_and_503(monkeypatch, rsa_keys):
             assert down.status_code == 503
     finally:
         service.app.dependency_overrides.clear()
+        sys.modules.pop("dashboard_service_main", None)
         await redis.aclose()

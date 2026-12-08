@@ -50,7 +50,8 @@ async def test_settings_webhook_delivery_and_oauth(monkeypatch, rsa_keys):
     factory = async_sessionmaker(engine, expire_on_commit=False)
     redis = Redis.from_url(cache, decode_responses=True)
     monkeypatch.setattr(Redis, "from_url", lambda *_args, **_kwargs: redis)
-    services = {name: load_service(name) for name in (
+    monkeypatch.setattr("shared.inbox_http.Redis.from_url", lambda *_args, **_kwargs: redis)
+    services = {name: load_service(name, fresh=True) for name in (
         "ai-service", "webhook-service", "platform-service", "customer-service", "conversation-service",
         "product-service", "order-service", "api-gateway")}
     async def session():
@@ -215,7 +216,7 @@ async def test_settings_webhook_delivery_and_oauth(monkeypatch, rsa_keys):
                 assert conversation.ai_status == "AI_HANDLING"
                 assert conversation.ai_context["flow"]["state"] == "AWAITING_CONFIRMATION"
                 assert first_action.state == "REPLY_QUEUED"
-                assert await db.scalar(select(func.count()).select_from(Order)) == 0
+                assert await db.scalar(select(func.count()).select_from(Order).where(Order.conversation_id == conv_id)) == 0
             assert await send_worker()
             assert await ai_workflow["workflow_step"]()  # finalize the first AI reply
             async with factory() as db:

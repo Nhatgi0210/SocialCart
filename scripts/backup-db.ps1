@@ -48,20 +48,25 @@ $Stamp = Get-Date -Format "yyyyMMdd_HHmmss"
 $BackupPath = Join-Path $TargetDir "socialcart_$Stamp.sql"
 
 $previousPwd = $env:MYSQL_PWD
+$previousConsoleOut = [Console]::OutputEncoding
+$utf8NoBom = [System.Text.UTF8Encoding]::new($false)
 try {
     $env:MYSQL_PWD = $RootPassword
+    [Console]::OutputEncoding = $utf8NoBom
     if ($UseLocalMysql) {
-        $DumpArgs = @("--single-transaction", "--routines", "--triggers", "--set-gtid-purged=OFF", "-h", "127.0.0.1", "-u", "root", $DbName)
-        & mysqldump @DumpArgs | Out-File -FilePath $BackupPath -Encoding utf8
+        $DumpArgs = @("--default-character-set=utf8mb4", "--single-transaction", "--routines", "--triggers", "--set-gtid-purged=OFF", "-h", "127.0.0.1", "-u", "root", $DbName)
+        $dumpLines = @(& mysqldump @DumpArgs)
     } else {
-        $DumpArgs = @("exec", "-e", "MYSQL_PWD=$RootPassword", $Container, "mysqldump", "--single-transaction", "--routines", "--triggers", "--set-gtid-purged=OFF", "-u", "root", $DbName)
-        & docker @DumpArgs | Out-File -FilePath $BackupPath -Encoding utf8
+        $DumpArgs = @("exec", "-e", "MYSQL_PWD=$RootPassword", $Container, "mysqldump", "--default-character-set=utf8mb4", "--single-transaction", "--routines", "--triggers", "--set-gtid-purged=OFF", "-u", "root", $DbName)
+        $dumpLines = @(& docker @DumpArgs)
     }
     if ($LASTEXITCODE -ne 0) {
         if (Test-Path $BackupPath) { Remove-Item $BackupPath -Force }
         throw "mysqldump thất bại với mã lỗi $LASTEXITCODE"
     }
+    [System.IO.File]::WriteAllLines($BackupPath, [string[]]$dumpLines, $utf8NoBom)
 } finally {
+    [Console]::OutputEncoding = $previousConsoleOut
     $env:MYSQL_PWD = $previousPwd
 }
 

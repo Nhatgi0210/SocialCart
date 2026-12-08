@@ -176,7 +176,7 @@ async def dispatch(message_id: UUID, body: Dispatch, db: DB):
     outcome = {"accepted": False, "delivery_unknown": False, "error_code": "PLATFORM_DISCONNECTED"}
     if row.status == "SENT":
         outcome = {"accepted": True, "delivery_unknown": False, "provider_message_id": row.platform_msg_id}
-    elif row.status != "SENDING" or row.sender != "SELLER":
+    elif row.status != "SENDING" or row.sender not in ("SELLER", "AI"):
         outcome["error_code"] = "MESSAGE_NOT_SENDABLE"
     elif connection is not None and connection.status == "CONNECTED":
         try:

@@ -1,5 +1,14 @@
 # Trạng thái dự án SocialCart
 
+## Cập nhật kiểm chứng thật M4 + MySQL 8/Redis 7 — 2026-12-07
+
+- **Integration MySQL 8.0.44 / Redis 7.4.7:** `.\.venv\Scripts\python.exe -X utf8 scripts/verify-foundation.py --tb=short -o faulthandler_timeout=30` đạt **74 passed, 0 failed, 0 skipped** (64.14s). Trong quá trình chạy thật đã phát hiện và sửa: lỗi `downgrade()` ở `0008_ai_workflow.py` (MySQL `1553`), lỗi `platform-service` từ chối tin `sender == "AI"` (`MESSAGE_NOT_SENDABLE`), và cách ly test `test_dashboard_integration.py` / `test_inbox_integration.py` / `test_platform_pipeline.py`.
+- **Backup / Restore MySQL 8:** đã sửa PowerShell 5.1 UTF-8 BOM/encoding trong `scripts/backup-db.ps1` và `scripts/restore-db.ps1`, chạy thử thành công trên DB cô lập `socialcart_backup_verify` (dump `31962` bytes không BOM, khôi phục đủ `22` bảng và giữ nguyên dữ liệu tiếng Việt).
+- **UX-01 (Prototype Chromium):** chạy `.cache/ux01-audit.js` trên Chromium `1254` tại `127.0.0.1:5500`; sửa 4 lỗi nhỏ trong `prototype/` (Enter khi đang loading, `aria-pressed` filter, nút submit modal tạo đơn lần 2, mobile `z-index` + touch target) và chạy lại đạt `issues: []`. Xem [prototype-review](prototype-review.md).
+- **M4 Browser E2E 2 tab + Realtime (`DASH-01` + `RT-01` + `AUTH-02`):** chạy `.cache/run-m4-e2e.ps1` trên MySQL 8 / Redis 7 cô lập với Chromium 2 tab: bảo vệ route, login → `/dashboard` khớp DB `Asia/Ho_Chi_Minh`, card filter links, Tab B tiếp quản/tạo đơn cập nhật Dashboard Tab A không F5, `seed-inbox-demo.py --message` tăng badge `Hội thoại` `8 → 9`, ngắt/khôi phục `realtime-service` hiện và tắt cảnh báo, mobile `390x844` không tràn ngang, logout đồng bộ 2 tab.
+- **EXT-01 Gemini:** `gemini-3.8-flash` trả HTTP `503` (quá tải); đã đổi `.env` local sang `gemini-3.1-flash-lite` và chạy `check-gemini.py --smoke` đạt **PASS** (`Structured generation: PASS`).
+- **Còn BLOCKED (bên ngoài):** `EXT-02` / `EXT-03` (chưa có FB App/Page test, Zalo OA test và callback HTTPS công khai). Chi tiết tại [qa-report](qa-report.md).
+
 ## M4 (DASH-01, UX-01, QA-01, DEMO-01) — triển khai & kiểm chứng 2026-12-06
 
 - **DASH-01:** Đã thêm `backend/dashboard-service/app/main.py` (`GET /api/v1/dashboard/stats`, đọc trực tiếp MySQL theo ngày `Asia/Ho_Chi_Minh`), phát sự kiện `dashboard:stats:updated` từ `product-service` qua `RealtimeOutbox`, cập nhật `scripts/start-services.ps1` (`-Milestone M4`) và OpenAPI (`implemented`). Frontend thay shell bằng `DashboardPage.tsx`, nối query filter trên Inbox/Orders/Products và invalidate `['dashboard']` qua Socket.IO.
@@ -236,11 +245,11 @@ Chưa có `mobile/`, dependency, build, test native hoặc API native. M0 chưa 
 | PROD-01 | LOCAL BROWSER PASS (2026-11-14) | CRUD catalog/ảnh/tồn kho qua Chromium và MySQL/Redis; xem báo cáo đầu trang |
 | RT-01 | LOCAL TRANSPORT/CLIENT PASS (2026-11-16) / BROWSER NOT RUN | Outbox, TCP Socket.IO, auth/revoke, Pub/Sub recovery và client mock; xem realtime-verification |
 | ORDER-01 | LOCAL MYSQL PASS (2026-11-17) | Lifecycle và transaction kho người bán; AI-02 tạo/sửa PENDING mới có code, pipeline DB test chưa chạy |
-| AI-01/02 | CODE IMPLEMENTED / MYSQL TEST NOT RUN / GEMINI BLOCKED | Durable workflow và unit tests; project billing chặn generation, platform live còn thiếu credentials/callback |
-| DASH-01 | UNIT/UI SIMULATED PASS / MYSQL TEST SKIPPED (2026-12-06) | `dashboard-service` + `DashboardPage` + filter links + RT invalidation pass unit/Vitest; integration MySQL 8 skip do Docker dừng |
-| UX-01 | BLOCKED (2026-12-06) | Prototype server chạy nhưng Chrome `DevToolsActivePort` không sẵn sàng; chưa nghiệm thu P4.5 |
-| QA-01 | LOCAL SUITE PASS / INTEGRATION & LIVE BLOCKED (2026-12-06) | Xem [qa-report](qa-report.md); 64 backend unit pass (10 integration skipped), 34 frontend tests pass |
-| DEMO-01 | RUNBOOK & SCRIPTS READY / BACKUP RUN BLOCKED (2026-12-06) | Đã có [demo-runbook](demo-runbook.md) và `backup-db.ps1`/`restore-db.ps1`; chưa test thực tế trên Docker MySQL 8 |
+| AI-01/02 | LOCAL PIPELINE + GEMINI SMOKE PASS / PLATFORM LIVE BLOCKED | Pipeline MySQL 8/Redis 7 pass (`74 passed, 0 skipped` sau sửa `0008` downgrade & `AI` sender); `gemini-3.1-flash-lite` smoke PASS; FB/Zalo live chờ `EXT-02/03` |
+| DASH-01 | LOCAL MYSQL BROWSER PASS (2026-12-07) | `test_dashboard_integration.py` trên MySQL 8 + Chromium 2 tab E2E pass (realtime update, filter links, `390px`) |
+| UX-01 | RUNTIME CHROMIUM PASS / CHỜ USER DUYỆT (2026-12-07) | Đã kiểm 10 mục trên Chromium `1254` (`issues: []` sau 4 bản vá nhỏ); xem [prototype-review](prototype-review.md) |
+| QA-01 | LOCAL + MYSQL8 + BROWSER E2E PASS / FB-ZALO LIVE BLOCKED (2026-12-07) | Xem [qa-report](qa-report.md); 74 backend pass (0 skip), 34 frontend pass, M4 2-tab E2E pass; còn thiếu `EXT-02/03` |
+| DEMO-01 | VERIFIED ON ISOLATED MYSQL 8 (2026-12-07) | Đã có [demo-runbook](demo-runbook.md) và kiểm thực tế `backup-db.ps1` / `restore-db.ps1` trên MySQL 8.0.44 |
 
 **M0 chưa hoàn tất.** Chưa có bằng chứng auth với MySQL/Redis thật hoặc provider live; bằng chứng migration MySQL 9.1 trước đó không thay kiểm baseline MySQL 8.
 
