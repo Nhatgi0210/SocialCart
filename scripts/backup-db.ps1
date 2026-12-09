@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Sao lưu cơ sở dữ liệu MySQL SocialCart ra file .sql (không in mật khẩu).
 

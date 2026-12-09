@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Khởi động các service SocialCart backend ở background với log và PID tracking.
 
@@ -76,7 +76,7 @@ foreach ($svc in $ToStart) {
     if (-not $ServiceMap.Contains($svc)) { throw "Unknown service: $svc" }
     $SvcDir = Join-Path $RepoRoot "backend\$svc"
     if (-not (Test-Path (Join-Path $SvcDir "app\main.py"))) {
-        Write-Warning "[$svc] app/main.py chưa tồn tại — bỏ qua (task BOOT chưa scaffold)"
+        Write-Warning "[$svc] app/main.py chưa tồn tại - bỏ qua (task BOOT chưa scaffold)"
         continue
     }
 
@@ -90,7 +90,7 @@ foreach ($svc in $ToStart) {
         $oldPid = Get-Content $pidFile -Raw
         try {
             $proc = Get-Process -Id ([int]$oldPid.Trim()) -ErrorAction Stop
-            Write-Host "[$svc] Đã chạy (PID $($proc.Id)) — bỏ qua"
+            Write-Host "[$svc] Đã chạy (PID $($proc.Id)) - bỏ qua"
             continue
         } catch {
             Remove-Item $pidFile -Force
@@ -125,7 +125,7 @@ foreach ($svc in $ToStart) {
     Start-Sleep -Milliseconds 800
     if ($proc.HasExited) { throw "[$svc] Startup failed; inspect $errorLog" }
     $proc.Id | Out-File -FilePath $pidFile -Encoding ascii -Force
-    Write-Host "[$svc] Khởi động PID $($proc.Id) port $port — log: logs\$svc.log"
+    Write-Host "[$svc] Khởi động PID $($proc.Id) port $port - log: logs\$svc.log"
 }
 
 Write-Host ""

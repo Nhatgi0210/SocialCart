@@ -101,5 +101,6 @@ def customer_data(customer: Customer):
         "platform_account_id": customer.platform_account_id,
         "platform_user_id": customer.platform_user_id,
         "name": customer.display_name or "Khách chưa có tên",
+        "avatar_url": customer.avatar_url,
         "created_at": utc(customer.created_at),
     }

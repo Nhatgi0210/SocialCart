@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Button, Chip, List, ListItemButton, ListItemText, MenuItem, Pagination, Stack, TextField, Typography } from '@mui/material';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
+import { CustomerAvatar } from '../components/CustomerAvatar';
 import { CustomerProfile } from '../components/CustomerProfile';
 import { InboxQueryState } from '../components/InboxQueryState';
 import { inboxGet, platforms, type Customer, type PageResult } from '../services/inbox';
@@ -33,7 +34,8 @@ export function CustomersPage() {
       {result.data.length === 0 && <Typography color="text.secondary">Không tìm thấy khách hàng.</Typography>}
       <List disablePadding aria-label="Danh sách khách hàng">
         {result.data.map((customer) => <ListItemButton key={customer.id} component={Link} to={'/customers/' + customer.id}
-          sx={{ gap: 1, borderBottom: '1px solid', borderColor: 'divider' }}>
+          sx={{ gap: 1.5, borderBottom: '1px solid', borderColor: 'divider' }}>
+          <CustomerAvatar customer={customer} size={36} />
           <ListItemText primary={customer.name} sx={{ overflowWrap: 'anywhere' }} />
           <Chip label={platforms[customer.platform]} size="small" />
         </ListItemButton>)}

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Avatar, Box, Button, Chip, Divider, List, ListItemButton, MenuItem, Pagination, Paper, Stack, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button, Chip, Divider, List, ListItemButton, MenuItem, Pagination, Paper, Stack, TextField, Typography } from '@mui/material';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 import { useSearchParams } from 'react-router-dom';
+import { CustomerAvatar } from '../components/CustomerAvatar';
 import { CustomerProfile } from '../components/CustomerProfile';
 import { ConversationOrders } from '../components/ConversationOrders';
 import { MessageComposer, MessageRetry } from '../components/MessageComposer';
@@ -61,9 +62,12 @@ function Chat({ id, back }: { id: string; back: () => void }) {
     <Paper variant="outlined" sx={{ p: 2, minWidth: 0 }}>
       <Stack spacing={2}>
         <Button sx={{ display: { xs: 'inline-flex', lg: 'none' }, alignSelf: 'flex-start' }} onClick={back}>Về danh sách</Button>
-        <Typography ref={heading} tabIndex={-1} component="h2" variant="h6" sx={{ overflowWrap: 'anywhere' }}>
-          {conversation?.customer.name ?? 'Chi tiết hội thoại'}
-        </Typography>
+        <Stack direction="row" spacing={1.5} alignItems="center">
+          {conversation && <CustomerAvatar customer={conversation.customer} size={36} />}
+          <Typography ref={heading} tabIndex={-1} component="h2" variant="h6" sx={{ overflowWrap: 'anywhere' }}>
+            {conversation?.customer.name ?? 'Chi tiết hội thoại'}
+          </Typography>
+        </Stack>
         <InboxQueryState pending={detail.isPending} error={detail.isError} retry={() => void detail.refetch()} />
         {conversation && !detail.isError && <>
           <Stack direction="row" gap={1} flexWrap="wrap">
@@ -188,9 +192,7 @@ export function InboxPage() {
               {result.data.map((conversation) => <ListItemButton key={conversation.id} component="button" selected={selected === conversation.id}
                 aria-pressed={selected === conversation.id}
                 onClick={() => setParams({ conversation: conversation.id })} sx={{ width: '100%', gap: 1, px: 1, alignItems: 'flex-start' }}>
-                <Avatar aria-hidden="true" sx={{ width: 32, height: 32, fontSize: 14, mt: 0.5 }}>
-                  {conversation.customer.name.replace(/^\[Demo\]\s*/, '').slice(0, 1).toUpperCase()}
-                </Avatar>
+                <CustomerAvatar customer={conversation.customer} size={32} sx={{ mt: 0.5 }} />
                 <Box sx={{ flex: 1, minWidth: 0, textAlign: 'left' }}>
                   <Typography noWrap fontWeight={conversation.is_read ? 500 : 800}>{conversation.customer.name}</Typography>
                   <Typography noWrap variant="body2" color="text.secondary">{conversation.last_message_preview || 'Chưa có tin nhắn'}</Typography>

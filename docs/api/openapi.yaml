@@ -2913,6 +2913,10 @@ components:
           minLength: 1
           pattern: .*\S.*
           maxLength: 100
+        avatar_url:
+          type: string
+          nullable: true
+          maxLength: 1000
         created_at:
           type: string
           format: date-time

@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Khôi phục cơ sở dữ liệu MySQL SocialCart từ file .sql đã sao lưu.
 

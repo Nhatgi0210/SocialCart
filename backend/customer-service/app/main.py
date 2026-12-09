@@ -25,6 +25,7 @@ class CustomerUpsert(BaseModel):
     platform_account_id: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
     platform_user_id: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)] | None = None
+    avatar_url: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)] | None = None
 
 
 def note_data(note: CustomerNote):
@@ -88,13 +89,17 @@ async def delete_note(id: UUID, note_id: UUID, db: DB):
 @app.post("/internal/customers/upsert", dependencies=[Depends(internal_token)])
 async def upsert_customer(body: CustomerUpsert, db: DB):
     candidate = str(uuid4())
-    identity = body.model_dump(exclude={"name"})
-    statement = insert(Customer).values(id=candidate, **identity, display_name=body.name)
+    identity = body.model_dump(exclude={"name", "avatar_url"})
+    statement = insert(Customer).values(
+        id=candidate, **identity, display_name=body.name, avatar_url=body.avatar_url
+    )
     # The unique identity serializes concurrent deliveries of the same customer.
     await db.execute(statement.on_duplicate_key_update(id=Customer.id))
     customer = (await db.scalars(select(Customer).filter_by(**identity).with_for_update())).one()
     if body.name is not None:
         customer.display_name = body.name
+    if body.avatar_url is not None:
+        customer.avatar_url = body.avatar_url
     await db.commit()
     return success({"customer": customer_data(customer), "created": customer.id == candidate})
 

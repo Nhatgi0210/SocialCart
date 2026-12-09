@@ -9,6 +9,7 @@ export interface Customer {
   platform: Platform;
   platform_user_id: string;
   platform_account_id: string;
+  avatar_url?: string | null;
   created_at: string;
 }
 export interface Note { id: string; customer_id: string; content: string; created_at: string }

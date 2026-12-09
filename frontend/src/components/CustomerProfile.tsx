@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link as RouterLink } from 'react-router-dom';
 import { api } from '../services/api';
 import { inboxGet, localTime, platforms, type CustomerDetail, type Result } from '../services/inbox';
+import { CustomerAvatar } from './CustomerAvatar';
 import { InboxQueryState } from './InboxQueryState';
 
 export function CustomerProfile({ id }: { id: string }) {
@@ -31,6 +32,7 @@ export function CustomerProfile({ id }: { id: string }) {
     <InboxQueryState pending={profile.isPending} error={profile.isError} retry={() => void profile.refetch()} />
     {detail && !profile.isError && <>
       <Stack direction="row" alignItems="center" flexWrap="wrap" gap={1}>
+        <CustomerAvatar customer={detail.customer} size={36} />
         <Typography component="h2" variant="h6" sx={{ overflowWrap: 'anywhere' }}>{detail.customer.name}</Typography>
         <Chip label={platforms[detail.customer.platform]} size="small" />
       </Stack>

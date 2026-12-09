@@ -516,6 +516,12 @@ async def prepare_plan(job, context, catalog, orders, config, deadline):
         return {"kind": "UPDATE_ORDER", "order_id": target["id"], "order_request": patch,
                 "context": None, "expires_at": None, "workflow_state": "VALIDATED"}
 
+    if decision.action == "REPLY" and decision.intent == "inquiry" and decision.reply:
+        next_context = context.get("ai_context") if flow else None
+        expires = now_utc() + timedelta(seconds=cfg["timeout"]) if next_context else None
+        return {"kind": "REPLY", "reply": decision.reply, "context": next_context,
+                "expires_at": iso_utc(expires) if expires else None, "workflow_state": "VALIDATED"}
+
     buying = decision.intent in ("buying_intent", "ready_to_order") or flow is not None \
         or decision.action == "REQUEST_CUSTOMER_CONFIRMATION"
     if not buying:

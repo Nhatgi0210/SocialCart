@@ -73,3 +73,104 @@ def test_ai_action_requires_a_timezone_aware_deadline():
         **base, "deadline_at": datetime.now(timezone.utc).isoformat(),
     })
     assert valid.deadline_at.tzinfo is not None
+
+
+@pytest.mark.asyncio
+async def test_prepare_plan_allows_grounded_inquiry_reply_and_keeps_handoff(workflow, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from uuid import uuid4
+
+    variant_id = str(uuid4())
+    context = {
+        "customer_id": str(uuid4()),
+        "ai_context": None,
+        "context_expires_at": None,
+        "messages": [{"sender": "CUSTOMER", "content": "Shop có áo thun size M không?"}],
+    }
+    job = {"id": str(uuid4()), "conversation_id": str(uuid4()), "incoming_message_id": str(uuid4()), "expected_generation": 0}
+    config = {"timeout": 86400, "payment_template": None, "faqs": []}
+    deadline = datetime.now(timezone.utc) + timedelta(seconds=30)
+
+    empty_order = {"items": [], "customer_name": None, "phone_number": None, "address": None, "note": None, "target_order_id": None}
+
+    async def fake_inquiry(*_args):
+        return workflow["GeminiDecision"](
+            intent="inquiry", action="REPLY",
+            reply="Dạ áo thun basic size M - Trắng hiện còn hàng, giá 150.000 ₫ ạ.",
+            needs_human=False, handoff_reason=None, faq_id=None,
+            extracted_order=empty_order,
+        )
+
+    monkeypatch.setitem(workflow, "gemini_decision", fake_inquiry)
+    plan = await workflow["prepare_plan"](job, context, sample_catalog(variant_id), [], config, deadline)
+    assert plan["kind"] == "REPLY"
+    assert "150.000" in plan["reply"]
+
+    async def fake_other(*_args):
+        return workflow["GeminiDecision"](
+            intent="other", action="REPLY", reply="Xin lỗi",
+            needs_human=False, handoff_reason=None, faq_id=None,
+            extracted_order=empty_order,
+        )
+
+    monkeypatch.setitem(workflow, "gemini_decision", fake_other)
+    handoff = await workflow["prepare_plan"](job, context, sample_catalog(variant_id), [], config, deadline)
+    assert handoff["kind"] == "HANDOFF"
+
+
+@pytest.mark.asyncio
+async def test_fetch_facebook_profile_best_effort(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+    import httpx
+    from tests.conftest import BACKEND
+    from shared.config import settings
+    from shared.provider_secrets import encrypt
+
+    sys.path.insert(0, str(BACKEND / "webhook-service"))
+    try:
+        import importlib
+        worker = importlib.import_module("app.worker")
+        monkeypatch.setattr(settings, "facebook_enabled", True)
+        monkeypatch.setattr(settings, "fb_graph_version", "v27.0")
+        monkeypatch.setattr(settings, "encryption_key", "11" * 32)
+        conn = SimpleNamespace(platform="FACEBOOK", encrypted_access_token=encrypt("page-token"))
+
+        class OkClient:
+            def __init__(self, **_kwargs):
+                pass
+            async def __aenter__(self):
+                return self
+            async def __aexit__(self, *_args):
+                pass
+            async def get(self, _url, **_kwargs):
+                return httpx.Response(200, json={
+                    "name": "Quang Tuấn",
+                    "profile_pic": "https://platform-lookaside.fbsbx.com/pic.jpg",
+                    "id": "123",
+                })
+
+        monkeypatch.setattr(worker.httpx, "AsyncClient", OkClient)
+        assert await worker.fetch_facebook_profile(conn, "123") == (
+            "Quang Tuấn",
+            "https://platform-lookaside.fbsbx.com/pic.jpg",
+        )
+
+        class HttpPicClient(OkClient):
+            async def get(self, _url, **_kwargs):
+                return httpx.Response(200, json={"name": "Khách", "profile_pic": "http://insecure.example/pic.jpg"})
+
+        monkeypatch.setattr(worker.httpx, "AsyncClient", HttpPicClient)
+        assert await worker.fetch_facebook_profile(conn, "123") == ("Khách", None)
+
+        class ErrClient(OkClient):
+            async def get(self, _url, **_kwargs):
+                raise httpx.ConnectTimeout("timeout")
+
+        monkeypatch.setattr(worker.httpx, "AsyncClient", ErrClient)
+        assert await worker.fetch_facebook_profile(conn, "123") == (None, None)
+    finally:
+        sys.path.pop(0)
+        for key in tuple(sys.modules):
+            if key == "app" or key.startswith("app."):
+                sys.modules.pop(key)
