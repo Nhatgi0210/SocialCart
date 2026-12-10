@@ -65,6 +65,21 @@ Chưa có test native hoặc lệnh mobile để chạy ở thời điểm cập
 - Catalog: áo M giá 150000 stock10; áo L stock0; sản phẩm inactive; variant stock1 cho test đồng thời; sản phẩm đã có order để test soft delete. Notes, nhiều dòng order và timestamp hai bên mốc ngày Việt Nam.
 - Seed phải idempotent, không dispatch ra nền tảng. Worker/network giả có fixture riêng không lấy token thật. Test DB migration upgrade rỗng và đã có seed; downgrade chỉ thử DB disposable, không hứa mọi data migration đảo ngược được.
 
+### Ảnh đại diện khách hàng trên web
+
+[CustomerAvatar.test.tsx](../frontend/src/components/CustomerAvatar.test.tsx) kiểm tra ký tự thay thế
+khi khách chưa có ảnh, gồm tên tiếng Việt, tên có tiền tố `[Demo]` và tên rỗng.
+Chạy từ thư mục gốc sau khi cài dependency frontend.
+
+```powershell
+npm.cmd --prefix frontend run test -- --run CustomerAvatar.test.tsx
+```
+
+Kiểm tra thủ công trên màn hình Khách hàng và Hội thoại bằng dữ liệu test.
+
+- Khi `avatar_url` trỏ tới ảnh tải được, ảnh hiển thị trong danh sách khách hàng và tiêu đề hội thoại.
+- Khi `avatar_url` là `null` hoặc ảnh trả về lỗi 404, avatar hiển thị ký tự thay thế tại cùng vị trí.
+
 ## 2. Ma trận truy vết PRD
 
 Các AC trong một hàng đều phải được kiểm tra; không suy một AC pass từ AC khác. Task ở [implementation-plan](implementation-plan.md).
