@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ThemeProvider } from '@mui/material';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -79,6 +79,30 @@ describe('DashboardPage (DASH-01)', () => {
     expect(screen.getByRole('link', { name: /Hội thoại chưa xử lý: 7/ })).toBeVisible();
     expect(screen.getByRole('link', { name: /Đơn chờ xác nhận: 3/ })).toBeVisible();
     expect(screen.getByRole('link', { name: /Sản phẩm sắp \/ hết hàng: 4/ })).toBeVisible();
+  });
+
+  it('displays all five zero counts without warning badges', async () => {
+    mock.onGet('/dashboard/stats').reply(200, {
+      success: true,
+      data: {
+        ...sampleStats,
+        new_conversations_today: 0,
+        needs_seller: 0,
+        unprocessed_conversations: 0,
+        pending_orders: 0,
+        low_stock_variants: 0,
+      },
+    });
+
+    mount();
+
+    const cards = await screen.findAllByRole('link', { name: /: 0\b/ });
+    expect(cards).toHaveLength(5);
+    for (const card of cards) {
+      expect(within(card).getByText('0')).toBeVisible();
+    }
+    expect(screen.queryByText('Cần tiếp quản')).not.toBeInTheDocument();
+    expect(screen.queryByText('Cần nhập kho')).not.toBeInTheDocument();
   });
 
   it.each([
